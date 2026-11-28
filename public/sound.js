@@ -19,6 +19,8 @@
   const GUITAR_ASSET = 'assets/audio/violao-do-mario.mp3';
   const STATIC_HOSTING = typeof window !== 'undefined' && typeof window.location === 'object' &&
     (window.location.hostname.endsWith('.github.io') ||
+     window.location.hostname.endsWith('.web.app') ||
+     window.location.hostname.endsWith('.firebaseapp.com') ||
      window.location.protocol === 'file:' ||
      /^\/Dino_do_Sereno(?:\/|$)/i.test(window.location.pathname || ''));
   const SFX_GAIN = 0.24;

@@ -574,6 +574,8 @@
   const voiceLink = document.querySelector('.parent-voice-link');
   if (voiceLink && typeof location === 'object' &&
       (location.hostname.endsWith('.github.io') ||
+       location.hostname.endsWith('.web.app') ||
+       location.hostname.endsWith('.firebaseapp.com') ||
        location.protocol === 'file:' ||
        /^\/Dino_do_Sereno(?:\/|$)/i.test(location.pathname || ''))) {
     voiceLink.hidden = true;
