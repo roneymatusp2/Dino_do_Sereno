@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   // Original 24 scenes keep fixed clipId ('corr-01'..'corr-24') so recorded narrations never shift.
-  // New scenes (Leva 2/3) are appended with clipId: null and use their own pt-BR voice lines.
+  // New scenes (Leva 2/3) are appended with explicit clipId ('corr-25'..'corr-33') matching worker/falas.mjs.
   const entries = [
     {name:'Família', clipId:'corr-01', title:'Papai, mamãe e Sereno!', line:'Um beijo dos três!', voice:'Olha o Sereno, o papai e a mamãe!', albumTitle:'Papai, mamãe e Sereno'},
     {name:'Gatinhos', clipId:'corr-02', title:'Carona no aspirador!', line:'O Tom vai junto a pé.', voice:'A Montana e a Nebraska vão no robô. E olha o Tom!', pet:true, albumTitle:'O passeio dos gatinhos'},
@@ -28,29 +28,32 @@
     {name:'Vovó', clipId:'corr-23', title:'Vovó', line:'Te vi passar, Sereno!', voice:'A vovó te viu passar, Sereno!', albumTitle:'Vovó'},
     {name:'Carona', clipId:'corr-24', title:'Nebraska de carona!', line:'Lá vai o Tom com a Nebraska!', voice:'Olha a Nebraska pegando carona no Tom!', pet:true, albumTitle:'Nebraska de carona no Tom'},
     // Leva 2 — Prioridade #1: mais presença da mamãe com Sereno e no parque
-    {name:'MamaeColo', clipId:null, title:'Mamãe e Sereno!', line:'Um abraço bem apertado!', voice:'Olha a mamãe com o Sereno no colo! Que abraço gostoso!', albumTitle:'Mamãe e Sereno no colo'},
-    {name:'Parque', clipId:null, title:'Passeio no parque!', line:'Mamãe, Sereno, Júlia e Cora!', voice:'Olha a mamãe e o Sereno no parque com a Júlia e a Cora!', albumTitle:'Passeio no parque', albumNote:'Mamãe e Sereno com Júlia e Cora no parque'},
+    {name:'MamaeColo', clipId:'corr-25', title:'Mamãe e Sereno!', line:'Um abraço bem apertado!', voice:'Olha a mamãe com o Sereno no colo! Que abraço gostoso!', albumTitle:'Mamãe e Sereno no colo'},
+    {name:'Parque', clipId:'corr-26', title:'Passeio no parque!', line:'Mamãe, Sereno, Júlia e Cora!', voice:'Olha a mamãe e o Sereno no parque com a Júlia e a Cora!', albumTitle:'Passeio no parque', albumNote:'Mamãe e Sereno com Júlia e Cora no parque'},
     // Levas 2 e 3 — Novos encontros da família (fotos 26 e 28–36)
-    {name:'BelinhaBia', clipId:null, title:'Belinha e prima Bia', line:'Um tchauzinho das primas!', voice:'Olha a Belinha e a prima Bia dando tchau pro Sereno!', albumTitle:'Belinha e prima Bia'},
-    {name:'Primas', clipId:null, title:'Valentina e Isabela', line:'As primas vieram brincar!', voice:'Olha a prima Valentina com a tiara de unicórnio e a prima Isabela de boné rosa!', albumTitle:'Primas Valentina e Isabela'},
-    {name:'WaniaErasmo', clipId:null, title:'Vovó Wania e vovô Erasmo', line:'Os avós e o Sereno juntinhos!', voice:'Olha a vovó Wania, o vovô Erasmo e o Sereno juntinhos!', albumTitle:'Vovó Wania, Sereno e vovô Erasmo', albumNote:'Vovó Wania, vovô Erasmo e Sereno juntinhos'},
-    {name:'WanessaUlisses', clipId:null, title:'Tia Wanessa e tio Ulisses', line:'Vieram de carro te ver!', voice:'A tia Wanessa e o tio Ulisses vieram de carro ver o dinossaurinho!', albumTitle:'Tia Wanessa e tio Ulisses'},
-    {name:'LelaIlde', clipId:null, title:'Tia Lela e Til Ilde', line:'Olha quem chegou junto!', voice:'Olha a tia Lela e o Til Ilde dando tchau pro Sereno!', albumTitle:'Tia Lela e Til Ilde'},
-    {name:'FabioAline', clipId:null, title:'Tio Fábio e tia Aline', line:'Vieram torcer por você!', voice:'O tio Fábio e a tia Aline vieram torcer pelo dinossaurinho!', albumTitle:'Tio Fábio e tia Aline'},
-    {name:'AriWaniaIlde', clipId:null, title:'Tio Ari, vovó Wania e Til Ilde', line:'Três tchauzinhos pra você!', voice:'Olha o tio Ari, a vovó Wania e o Til Ilde! Três tchauzinhos pro Sereno!', albumTitle:'Tio Ari, vovó Wania e Til Ilde'}
+    {name:'BelinhaBia', clipId:'corr-27', title:'Belinha e prima Bia', line:'Um tchauzinho das primas!', voice:'Olha a Belinha e a prima Bia dando tchau pro Sereno!', albumTitle:'Belinha e prima Bia'},
+    {name:'Primas', clipId:'corr-28', title:'Valentina e Isabela', line:'As primas vieram brincar!', voice:'Olha a prima Valentina com a tiara de unicórnio e a prima Isabela de boné rosa!', albumTitle:'Primas Valentina e Isabela'},
+    {name:'WaniaErasmo', clipId:'corr-29', title:'Vovó Wania e vovô Erasmo', line:'Os avós e o Sereno juntinhos!', voice:'Olha a vovó Wania, o vovô Erasmo e o Sereno juntinhos!', albumTitle:'Vovó Wania, Sereno e vovô Erasmo', albumNote:'Vovó Wania, vovô Erasmo e Sereno juntinhos'},
+    {name:'WanessaUlisses', clipId:'corr-30', title:'Tia Wanessa e tio Ulisses', line:'Vieram de carro te ver!', voice:'A tia Wanessa e o tio Ulisses vieram de carro ver o dinossaurinho!', albumTitle:'Tia Wanessa e tio Ulisses'},
+    {name:'LelaIlde', clipId:'corr-31', title:'Tia Lela e Til Ilde', line:'Olha quem chegou junto!', voice:'Olha a tia Lela e o Til Ilde dando tchau pro Sereno!', albumTitle:'Tia Lela e Til Ilde'},
+    {name:'FabioAline', clipId:'corr-32', title:'Tio Fábio e tia Aline', line:'Vieram torcer por você!', voice:'O tio Fábio e a tia Aline vieram torcer pelo dinossaurinho!', albumTitle:'Tio Fábio e tia Aline'},
+    {name:'AriWaniaIlde', clipId:'corr-33', title:'Tio Ari, vovó Wania e Til Ilde', line:'Três tchauzinhos pra você!', voice:'Olha o tio Ari, a vovó Wania e o Til Ilde! Três tchauzinhos pro Sereno!', albumTitle:'Tio Ari, vovó Wania e Til Ilde'},
+    // Tia Nika com violão junto à trilha
+    {name:'TiaNikaViolao', clipId:'corr-34', title:'Tia Nika', line:'A tia Nika está tocando!', voice:'Escuta só! A tia Nika está tocando violão pra você, Sereno!', albumTitle:'Tia Nika no violão', albumNote:'Tia Nika tocando violão no banco junto à trilha'}
   ];
 
-  // Run encounter sequence: Mamãe appears right at the start (1st encounter) and returns
-  // in Família, MamaeColo, and Parque; new Leva 2/3 scenes are interleaved across the run
-  // so repeated relatives (e.g. Til Ilde, vovó Wania, tia Wanessa) stay well spaced.
+  // Run encounter sequence: Mamãe appears right at the start (1st encounter, quintal gate)
+  // and returns in Família, MamaeColo, and Parque (lake); Tia Nika no violão appears early
+  // on the trail; new Leva 2/3 scenes stay well spaced across the run.
   const runOrder = [
     'Rúbia',
     'Gatinhos',
     'Família',
-    'MamaeColo',
-    'Avós',
-    'Musica',
+    'TiaNikaViolao',
     'Parque',
+    'Musica',
+    'Avós',
+    'MamaeColo',
     'Lucas',
     'BelinhaBia',
     'Quintal',
@@ -130,6 +133,9 @@
       }
     } else if (name === 'Musica' || name === 'Lucas') {
       window.SerenoEncontros.draw(c, x, y, s, name, t, opts);
+    } else if (name === 'TiaNikaViolao') {
+      if (window.SerenoEncontros?.draw?.(c, x, y, s, name, t, opts) !== false) return;
+      window.Parentes?.draw?.(c, x, y, s, 'Veronica', t, opts);
     } else if (name === 'Bisa') {
       if (closeup) {
         window.SerenoEncontros.draw(c, x - 22 * s, y - 20 * s, s * .66, 'Bisa', t, opts);

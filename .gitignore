@@ -1,4 +1,5 @@
 /dist/
+/audio/*.mp3
 /Fotos da família do Sereno/
 /Dino_do_Sereno_36_fotos_da_familia/
 /*fotos_da_familia*/
@@ -6,6 +7,7 @@
 /recursos/
 /DINO_SWARM.md
 /DINO_CONTINUIDADE.md
+/DINO_FAMILIA_JOGAVEL.md
 *Zone.Identifier
 *.Zone.Identifier
 .DS_Store

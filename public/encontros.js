@@ -142,6 +142,54 @@
     oval(c,17,-24,3.25,2.5,ids.Lucas.skin,ink,.95);
   }
 
+  function tiaNikaBench(c, t) {
+    const moving = t !== 0;
+    const strum = moving ? Math.sin(t * 8.6) : 0;
+    const sway = moving ? Math.sin(t * 2.4) * 0.015 : 0;
+    // Rustic wooden trailside bench anchored at y = 0
+    drawShape(c, 'M-30 -24 L30 -24 L30 -18 L-30 -18 Z', '#b47d52', '#644633', 1.4);
+    drawShape(c, 'M-28 -44 L28 -44 L28 -36 L-28 -36 Z', '#c48d60', '#644633', 1.3);
+    drawShape(c, 'M-25 -44 L-21 -44 L-22 -2 L-26 -2 Z M21 -44 L25 -44 L26 -2 L22 -2 Z', '#7c563c', '#533928', 1.3);
+    // Legs + mustard skirt seated on bench
+    drawShape(c, 'M-15 -34 Q0 -31 15 -34 L18 -14 Q0 -10 -18 -14 Z', '#dfa842', ink, 1.5);
+    drawShape(c, 'M-11 -14 L-6 -14 L-7 -2 L-12 -2 Z M6 -14 L11 -14 L12 -2 L7 -2 Z', '#e2b294', ink, 1.25);
+    for (const sx of [-9.5, 9.5]) oval(c, sx, -1.5, 5.2, 2.2, '#8b5c3e', ink, 1.0);
+    // Upper body + curly copper-red hair
+    c.save();
+    c.rotate(sway);
+    // Back copper curls
+    drawShape(c, 'M-20 -72 Q-26 -86 -16 -96 Q0 -106 16 -96 Q26 -86 20 -70 Q24 -56 15 -49 L-15 -49 Q-24 -56 -20 -72 Z', '#b44f22', '#6d3218', 1.55);
+    // Black tee torso
+    drawShape(c, 'M-13 -64 Q0 -60 13 -64 L14 -34 Q0 -31 -14 -34 Z', '#343538', ink, 1.5);
+    // Neck + warm smiling head
+    drawShape(c, 'M-4.5 -70 L-5 -62 Q0 -58 5 -62 L4.5 -70 Z', '#e2b294', ink, 1.1);
+    drawShape(c, 'M-14 -84 Q-12 -95 0 -95 Q12 -95 14 -84 Q16 -74 11 -68 Q5 -62 0 -62 Q-6 -62 -11 -68 Q-16 -74 -14 -84 Z', '#e8ba9b', ink, 1.5);
+    // Front copper curls framing face
+    drawShape(c, 'M-16 -74 Q-20 -88 -10 -96 Q0 -101 11 -96 Q20 -89 16 -73 Q12 -85 4 -88 Q-5 -87 -12 -83 Z', '#c45b28', '#6d3218', 1.4);
+    for (const ex of [-5.5, 5.5]) {
+      oval(c, ex, -79, 1.5, 1.9, '#46352f');
+      oval(c, ex + 0.4, -79.7, 0.5, 0.6, '#fff4df');
+    }
+    oval(c, -9.5, -74, 2.6, 1.2, 'rgba(220,130,115,.38)');
+    oval(c, 9.5, -74, 2.6, 1.2, 'rgba(220,130,115,.38)');
+    drawShape(c, 'M-5 -71 Q0 -65 5.5 -71 Q2 -68.5 -5 -71 Z', '#fff4e0', '#8d4d46', 1.2);
+    // Acoustic honey-wood guitar angled across lap
+    c.save();
+    c.translate(1, -41);
+    c.rotate(-0.26 + (moving ? Math.sin(t * 2.8) * 0.014 : 0));
+    drawShape(c, 'M-11 -9 Q-19 -14 -25 -7 Q-29 1 -23 7 Q-19 12 -11 9 Q-7 7 -4 4 Q-1 2 2 3 Q9 4 10 -2 Q10 -8 6 -11 Q2 -13 -3 -10 Z', grad(c, -12, 11, '#e6ae65', '#b97838'), '#6d4423', 1.6);
+    drawShape(c, 'M4 -6.5 L26 -7.5 L27 -3.8 L5 -2.8 Z', '#7d5034', '#4e3322', 1.05);
+    drawShape(c, 'M25 -8.5 L31 -10 L33 -8 L32 -3.5 L26 -2.8 Z', '#6b422a', '#4e3322', 1.0);
+    oval(c, -5.5, -3.5, 3.6, 3.8, '#4e301d', '#f4d399', 1.2);
+    for (let k = 0; k < 3; k++) line(c, 'M-17 ' + (-2.8 + k * 0.72) + ' L29 ' + (-6.6 + k * 0.66), '#fae7c8', 0.5);
+    c.restore();
+    // Fretting hand on neck + strumming hand moving gently over soundhole
+    oval(c, 19, -51, 3.0, 2.6, '#e8ba9b', ink, 1.0);
+    oval(c, -5, -42 + strum * 1.1, 4.1, 3.0, '#e8ba9b', ink, 1.05);
+    c.restore();
+    if (moving) drawNikaMusicNotes(c, t);
+  }
+
   const SPRITES = {
     Lucas: {
       bust: 'assets/familia/lucas-tom-retrato.webp',
@@ -175,6 +223,15 @@
       bustSize: 112,
       bustOffsetY: 108,
       phase: 1.2
+    },
+    TiaNikaViolao: {
+      bust: 'assets/familia-jogavel/tia-nika-violao-retrato.webp',
+      soloBust: 'assets/familia/tia-veronica-retrato.webp',
+      body: 'assets/familia-jogavel/tia-nika-violao-corpo.webp',
+      bodyH: 112,
+      bustSize: 112,
+      bustOffsetY: 108,
+      phase: 0.6
     }
   };
 
@@ -190,8 +247,44 @@
       'assets/familia/humberto-retrato.webp',
       'assets/familia/humberto-corpo.webp',
       'assets/familia/bisa-retrato.webp',
-      'assets/familia/bisa-corpo.webp'
+      'assets/familia/bisa-corpo.webp',
+      'assets/familia-jogavel/tia-nika-violao-retrato.webp',
+      'assets/familia-jogavel/tia-nika-violao-corpo.webp'
     ]);
+  }
+
+  function drawNikaMusicNotes(c, t) {
+    // Warm golden-amber & coral musical notes rising gently from Tia Nika's acoustic guitar
+    const lift1 = ((t * 0.58) % 1);
+    const lift2 = ((t * 0.58 + 0.52) % 1);
+    c.save();
+    for (const [phase, ox, oy, col] of [
+      [lift1, -22, -62, '#e28836'],
+      [lift2, 20, -76, '#d95f49']
+    ]) {
+      const alpha = Math.sin(Math.PI * phase) * 0.88;
+      const ny = oy - phase * 19;
+      const nx = ox + Math.sin(phase * Math.PI * 2) * 3.8;
+      c.save();
+      c.globalAlpha *= alpha;
+      c.translate(nx, ny);
+      c.strokeStyle = col;
+      c.fillStyle = col;
+      c.lineWidth = 1.65;
+      c.beginPath(); c.ellipse(-1.4, 0, 2.4, 1.8, -0.3, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.moveTo(0.7, -0.2); c.lineTo(0.7, -9.0); c.lineTo(5.6, -10.4); c.lineTo(5.6, -2.5); c.stroke();
+      c.beginPath(); c.ellipse(3.6, -2.3, 2.3, 1.7, -0.3, 0, Math.PI * 2); c.fill();
+      c.restore();
+    }
+    // Delicate vibrating guitar-string shimmer
+    const strum = Math.sin(t * 12.5);
+    c.strokeStyle = 'rgba(255, 240, 200, 0.58)';
+    c.lineWidth = 1.15;
+    c.beginPath();
+    c.moveTo(-14, -49 + strum * 0.65);
+    c.quadraticCurveTo(-2, -52 + strum * 1.3, 11, -57 + strum * 0.45);
+    c.stroke();
+    c.restore();
   }
 
   function drawMusicNotes(c, t) {
@@ -274,7 +367,7 @@
       const w = h * (img.naturalWidth / img.naturalHeight);
       const dx = -w * 0.5;
       const dy = -h * 0.965;
-      oval(c, 0, -1, name === 'Lucas' ? 28 : 22, 3.8, 'rgba(35,78,62,.18)');
+      oval(c, 0, -1, (name === 'Lucas' || name === 'TiaNikaViolao') ? 30 : 22, 3.8, 'rgba(35,78,62,.18)');
 
       if (name === 'Lucas') {
         // Seated chair stays grounded; subtle breathing/purring rise when t !== 0
@@ -291,6 +384,25 @@
           c.drawImage(img, dx, dy + purrY, w, h);
           c.restore();
           drawPurrWaves(c, t);
+        }
+      } else if (name === 'TiaNikaViolao') {
+        // Seated on bench stays firmly grounded; gentle musical sway + strumming hand + warm notes when t !== 0
+        const sway = moving ? Math.sin(t * 2.4 + spec.phase) * 0.012 : 0;
+        const bob = moving ? Math.sin(t * 4.8 + spec.phase) * 0.007 : 0;
+        c.rotate(sway);
+        c.scale(1 - bob * 0.35, 1 + bob);
+        c.drawImage(img, dx, dy, w, h);
+        if (moving) {
+          // Gentle strumming-hand motion over the acoustic guitar soundhole (calibrated to tia-nika-violao-corpo.webp!)
+          const strumDy = Math.sin(t * 8.6) * 1.45;
+          const strumDx = Math.cos(t * 8.6) * 0.50;
+          c.save();
+          c.beginPath();
+          c.ellipse(dx + w * 0.44, dy + h * 0.50, w * 0.075, h * 0.065, 0.12, 0, Math.PI * 2);
+          c.clip();
+          c.drawImage(img, dx + strumDx, dy + strumDy, w, h);
+          c.restore();
+          drawNikaMusicNotes(c, t);
         }
       } else if (name === 'Mário') {
         const sway = moving ? Math.sin(t * 2.9) * 0.018 : 0;
@@ -328,6 +440,7 @@
     start(c, x, y, s);
     if (n === 'Lucas') { lucas(c, t); c.restore(); return; }
     if (n === 'Mário') { mario(c, t); c.restore(); return; }
+    if (n === 'TiaNikaViolao') { tiaNikaBench(c, t); c.restore(); return; }
     legs(c, n); arm(c, n, -15, -58, -1, t, n === 'Humberto'); arm(c, n, 15, -58, 1, t + .3, n === 'Bisa'); torso(c, n); head(c, n);
     c.restore();
   }
@@ -343,6 +456,8 @@
         portrait(c, x - 25 * s, y, s * .89, 'Mário', t, opts);
         portrait(c, x + 28 * s, y, s * .89, 'Humberto', t, opts);
       }
+    } else if (n === 'TiaNikaViolao' || n === 'TiaNika') {
+      portrait(c, x, y, s, 'TiaNikaViolao', t, opts);
     } else {
       const name = n === 'Mario' ? 'Mário' : n;
       if (ids[name]) portrait(c, x, y, s, name, t, opts);

@@ -1,16 +1,65 @@
 /* Playable gouache dinosaurs for Dino do Sereno.
- * Exposes window.SerenoDinos with 4 distinct species, fixed y = 0 foot anchoring,
+ * Exposes window.SerenoDinos with 4 distinct species, full window.SerenoRoster
+ * compatibility, fixed y = 0 foot anchoring matching family & robot runners,
  * smooth run -> takeoff -> air -> landing -> settle transitions (60Hz & 120Hz safe),
- * natural storybook portrait eye-blinks when t > 0, 100% frozen in Minimal Motion (t === 0),
- * and instant Canvas fallback. */
+ * pause-safe state machine, natural storybook portrait eye-blinks when t > 0,
+ * 100% frozen in Minimal Motion (t === 0), and instant Canvas fallback. */
 (() => {
   'use strict';
 
   const LIST = [
-    { id: 'mascote', name: 'Dinossaurinho', desc: 'O mascote da trilha' },
-    { id: 'triceratopo', name: 'Tricerátopo', desc: 'Gola larga e três chifres' },
-    { id: 'estegossauro', name: 'Estegossauro', desc: 'Placas nas costas' },
-    { id: 'diplodoco', name: 'Diplodoco', desc: 'Pescoço bem comprido' }
+    {
+      id: 'mascote',
+      category: 'dinos',
+      name: 'Dinossaurinho',
+      desc: 'O mascote da trilha',
+      portrait: 'assets/dinos/mascote-portrait.webp',
+      body: 'assets/dinos/mascote-runner.webp',
+      runner: 'assets/dinos/mascote-runner.webp',
+      gait: 'dino',
+      heightScale: 1,
+      anchorY: 0,
+      sceneNames: []
+    },
+    {
+      id: 'triceratopo',
+      category: 'dinos',
+      name: 'Tricerátopo',
+      desc: 'Gola larga e três chifres',
+      portrait: 'assets/dinos/triceratopo-portrait.webp',
+      body: 'assets/dinos/triceratopo-runner.webp',
+      runner: 'assets/dinos/triceratopo-runner.webp',
+      gait: 'dino',
+      heightScale: 1,
+      anchorY: 0,
+      sceneNames: []
+    },
+    {
+      id: 'estegossauro',
+      category: 'dinos',
+      name: 'Estegossauro',
+      desc: 'Placas nas costas',
+      portrait: 'assets/dinos/estegossauro-portrait.webp',
+      body: 'assets/dinos/estegossauro-runner.webp',
+      runner: 'assets/dinos/estegossauro-runner.webp',
+      gait: 'dino',
+      heightScale: 1,
+      anchorY: 0,
+      sceneNames: []
+    },
+    {
+      id: 'diplodoco',
+      category: 'dinos',
+      name: 'Diplodoco',
+      desc: 'Pescoço bem comprido',
+      portrait: 'assets/dinos/diplodoco-portrait.webp',
+      body: 'assets/dinos/diplodoco-runner.webp',
+      runner: 'assets/dinos/diplodoco-runner.webp',
+      gait: 'dino',
+      heightScale: 1,
+      anchorY: 0,
+      sceneNames: []
+    }
   ];
 
   const BY_ID = new Map(LIST.map(item => [item.id, item]));
@@ -34,28 +83,39 @@
   const localImages = new Map();
   const jumpTracker = new Map();
 
-  function normalizeId(id) {
-    return typeof id === 'string' && BY_ID.has(id) ? id : DEFAULT_ID;
+  function extractId(idOrEntry) {
+    if (idOrEntry && typeof idOrEntry === 'object' && typeof idOrEntry.id === 'string') {
+      return idOrEntry.id;
+    }
+    return idOrEntry;
+  }
+
+  function normalizeId(idOrEntry) {
+    const raw = extractId(idOrEntry);
+    return typeof raw === 'string' && BY_ID.has(raw) ? raw : DEFAULT_ID;
   }
 
   function isValid(id) {
     return typeof id === 'string' && BY_ID.has(id);
   }
 
-  function get(id) {
-    return BY_ID.get(normalizeId(id));
+  function cloneEntry(item) {
+    return { ...item, sceneNames: item.sceneNames.slice() };
   }
 
-  function assetPaths(id) {
-    const key = normalizeId(id);
+  function get(idOrEntry) {
+    return cloneEntry(BY_ID.get(normalizeId(idOrEntry)));
+  }
+
+  function assetPaths(idOrEntry) {
+    const key = normalizeId(idOrEntry);
     if (!SPRITE_SPECIES.has(key)) return [];
-    return [
-      `assets/dinos/${key}-portrait.webp`,
-      `assets/dinos/${key}-runner.webp`
-    ];
+    const entry = BY_ID.get(key);
+    return [entry.portrait, entry.runner];
   }
 
   function loadLocal(path) {
+    if (typeof Image !== 'function') return null;
     let entry = localImages.get(path);
     if (!entry) {
       const img = new Image();
@@ -79,8 +139,8 @@
     return loadLocal(path);
   }
 
-  function preload(id) {
-    const targets = id ? [normalizeId(id)] : LIST.map(d => d.id);
+  function preload(idOrEntry) {
+    const targets = idOrEntry ? [normalizeId(idOrEntry)] : LIST.map(d => d.id);
     const paths = [];
     for (const tid of targets) {
       for (const p of assetPaths(tid)) paths.push(p);
@@ -92,6 +152,11 @@
     }
     for (const p of paths) loadLocal(p);
     return Promise.resolve();
+  }
+
+  function resetState(idOrEntry) {
+    if (idOrEntry) jumpTracker.delete(normalizeId(idOrEntry));
+    else jumpTracker.clear();
   }
 
   /* Natural periodic storybook eye-blink in [0, 1] when t > 0; strictly 0 when t === 0. */
@@ -161,33 +226,37 @@
    *   9     : takeoff (rising from ground)
    *   10    : air (mid-air peak)
    *   11    : landing (descending approach + brief cushioned ground settle on y=0)
-   * Note: tracks wasAirborne (not just lastAir > 0.05) so both 60Hz and 120Hz ProMotion
-   * iPads reliably trigger the cushioned landing settle upon touching down!
+   * Safe for 60Hz, 120Hz ProMotion iPads, pause freeze (identical t & jump), and run restarts.
+   * Accepts opts as null/undefined, number (laneVel from unified runner dispatch), or object.
    */
   function pickRunnerState(id, t, jump, opts) {
-    if (opts && typeof opts.frame === 'number') {
-      return { frame: Math.max(0, Math.min(11, Math.floor(opts.frame))), sx: 1, sy: 1 };
+    const optObj = (opts && typeof opts === 'object') ? opts : null;
+    if (optObj && typeof optObj.frame === 'number') {
+      return { frame: Math.max(0, Math.min(11, Math.floor(optObj.frame))), sx: 1, sy: 1 };
     }
-    if (opts && typeof opts.pose === 'string') {
-      if (opts.pose === 'idle') return { frame: 0, sx: 1, sy: 1 };
-      if (opts.pose === 'takeoff') return { frame: 9, sx: 1, sy: 1 };
-      if (opts.pose === 'air') return { frame: 10, sx: 1, sy: 1 };
-      if (opts.pose === 'landing') return { frame: 11, sx: 1, sy: 1 };
+    if (optObj && typeof optObj.pose === 'string') {
+      if (optObj.pose === 'idle') return { frame: 0, sx: 1, sy: 1 };
+      if (optObj.pose === 'takeoff') return { frame: 9, sx: 1, sy: 1 };
+      if (optObj.pose === 'air') return { frame: 10, sx: 1, sy: 1 };
+      if (optObj.pose === 'landing') return { frame: 11, sx: 1, sy: 1 };
     }
 
     const air = Math.max(0, Math.min(1, Number(jump) || 0));
     const time = Math.max(0, Number(t) || 0);
+    const minimal = Boolean(optObj && optObj.minimal) || time === 0;
     let tr = jumpTracker.get(id);
     if (!tr) {
       tr = { lastAir: 0, wasAirborne: false, falling: false, landStart: -1, landUntil: 0, lastT: 0 };
       jumpTracker.set(id, tr);
     }
 
-    // Reset landing settle if a new run/time restarted
-    if (time < tr.lastT - 0.2) {
+    // Reset landing/air state cleanly on any new run or time rewind (even early jumps at t < 0.2s)
+    if (time < tr.lastT - 0.01 || (time === 0 && air <= 0.001)) {
       tr.landUntil = 0;
       tr.landStart = -1;
       tr.wasAirborne = false;
+      tr.falling = false;
+      tr.lastAir = 0;
     }
 
     if (air > 0.001) {
@@ -203,7 +272,7 @@
       }
       if (!tr.falling) {
         // Eager upward takeoff launch (subtle stretch only when motion is active)
-        const spring = time > 0 ? Math.sin((air / 0.48) * Math.PI) : 0;
+        const spring = !minimal ? Math.sin((air / 0.48) * Math.PI) : 0;
         return { frame: 9, sx: 1 - spring * 0.024, sy: 1 + spring * 0.034 };
       }
       // Descending approach right above the ground shadow -> feet extending to land
@@ -212,7 +281,7 @@
 
     // Just touched down from a jump -> brief cushioned landing settle strictly on y = 0!
     const SETTLE_DUR = 0.125;
-    if (tr.wasAirborne && time > 0) {
+    if (tr.wasAirborne && !minimal) {
       tr.landStart = time;
       tr.landUntil = time + SETTLE_DUR;
     }
@@ -221,7 +290,7 @@
     tr.falling = false;
     tr.lastT = time;
 
-    if (time === 0) {
+    if (minimal) {
       return { frame: 0, sx: 1, sy: 1 }; // Minimal motion or static idle
     }
     if (time < tr.landUntil && tr.landStart >= 0) {
@@ -264,7 +333,11 @@
       const lift = isRunner ? (Math.max(0, step * side) * 11 + air * 9) : 0;
       ctx.fillStyle = side < 0 ? pal.shade : pal.body;
       ctx.beginPath();
-      ctx.roundRect(side * 15 - 10, -32 - lift, 20, 32, 9);
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(side * 15 - 10, -32 - lift, 20, 32, 9);
+      } else {
+        ctx.rect(side * 15 - 10, -32 - lift, 20, 32);
+      }
       ctx.fill();
       ctx.stroke();
     }
@@ -332,9 +405,14 @@
   }
 
   function drawPortrait(ctx, x, y, s = 1, id = DEFAULT_ID, t = 0, opts = null) {
+    // Defensive guard if a fallback caller accidentally swaps (t, id)
+    if (typeof id === 'number' && (typeof t === 'string' || (t && typeof t === 'object' && typeof t.id === 'string'))) {
+      const tmp = id; id = t; t = tmp;
+    }
     const key = normalizeId(id);
-    const time = Math.max(0, Number(t) || 0);
-    const path = SPRITE_SPECIES.has(key) ? `assets/dinos/${key}-portrait.webp` : null;
+    const optObj = (opts && typeof opts === 'object') ? opts : null;
+    const time = (optObj && optObj.minimal) ? 0 : Math.max(0, Number(t) || 0);
+    const path = SPRITE_SPECIES.has(key) ? BY_ID.get(key).portrait : null;
     const img = path ? getSprite(path) : null;
 
     if (!img) {
@@ -348,8 +426,8 @@
     const sx = 1 - breath * 0.011;
     const sy = 1 + breath * 0.016;
     const eyeSpec = PORTRAIT_EYES[key];
-    const blink = (opts && typeof opts.blink === 'number')
-      ? Math.max(0, Math.min(1, opts.blink))
+    const blink = (optObj && typeof optObj.blink === 'number')
+      ? Math.max(0, Math.min(1, optObj.blink))
       : computeBlink(time, eyeSpec ? eyeSpec.phase : 0);
 
     ctx.save();
@@ -363,7 +441,7 @@
 
   function drawRunner(ctx, x, y, s = 1, id = DEFAULT_ID, t = 0, jump = 0, opts = null) {
     const key = normalizeId(id);
-    const path = SPRITE_SPECIES.has(key) ? `assets/dinos/${key}-runner.webp` : null;
+    const path = SPRITE_SPECIES.has(key) ? BY_ID.get(key).runner : null;
     const img = path ? getSprite(path) : null;
 
     if (!img) {
@@ -389,10 +467,12 @@
 
   window.SerenoDinos = {
     defaultId: DEFAULT_ID,
-    list: LIST.map(item => ({ ...item })),
+    list: LIST.map(cloneEntry),
     isValid,
     get,
+    getAssets: assetPaths,
     preload,
+    resetState,
     drawPortrait,
     drawRunner
   };

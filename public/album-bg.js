@@ -61,7 +61,8 @@
     Roney: 'jardim',
     Primas: 'parquinho',
     WanessaUlisses: 'estrada',
-    FabioAline: 'tropical'
+    FabioAline: 'tropical',
+    TiaNikaViolao: 'bancoTrilha'
   };
 
   // Flower tints so the many "jardim" pages do not look identical.
@@ -620,6 +621,45 @@
   S.festa = (c, r, w, h, name) => {
     S.varanda(c, r, w, h, name);
     bunting(c, w, h * 0.09, 16, [C.yellow, C.blue, C.rose, C.leafLight, C.terracottaLight]);
+  };
+
+  S.bancoTrilha = (c, r, w, h) => {
+    // Trailside clearing with warm afternoon light, soft bench behind the feet line, and gentle music notes at the borders.
+    outdoorBase(c, r, w, h, C.skyMint, '#f6e7c4', [[0.62, 22, C.hillC], [0.7, 24, C.hillD], [0.79, 14, C.hillB]], [0.8, 0.16]);
+    // Forest trail winding off to the left horizon.
+    c.fillStyle = alpha(C.straw, 0.68);
+    c.beginPath();
+    c.moveTo(w * 0.12, h);
+    c.quadraticCurveTo(w * 0.34, h * 0.78, w * 0.44, h * 0.64);
+    c.lineTo(w * 0.5, h * 0.64);
+    c.quadraticCurveTo(w * 0.6, h * 0.78, w * 0.86, h);
+    c.fill();
+    // Framing trees at the outer edges only (clear center for Tia Nika & guitar).
+    tree(c, r, w * 0.05, h * 0.84, 1.3);
+    tree(c, r, w * 0.18, h * 0.72, 0.68, [C.leafMid, C.leafLight, C.leafPale]);
+    tree(c, r, w * 0.95, h * 0.85, 1.28, [C.leafDark, C.leafLight, C.leafMid]);
+    tree(c, r, w * 0.83, h * 0.71, 0.64, [C.leafMid, C.leafPale, C.leafLight]);
+    // Low wooden trailside bench silhouette tucked softly behind the figure's lower body.
+    const bx = w * 0.5, by = h * 0.83;
+    plank(c, bx - 96, by - 40, 192, 9, C.woodLight, 0.72);
+    plank(c, bx - 96, by - 27, 192, 9, C.wood, 0.78);
+    plank(c, bx - 102, by - 12, 204, 10, C.wood, 0.85);
+    plank(c, bx - 84, by - 42, 8, 52, C.woodDark, 0.75);
+    plank(c, bx + 76, by - 42, 8, 52, C.woodDark, 0.75);
+    // Warm dappled sun patches + wildflowers at the borders.
+    for (let i = 0; i < 10; i++) blob(c, r, r() * w, h * (0.85 + r() * 0.12), 16 + r() * 10, 4 + r() * 3, C.sun, 1, 0.28);
+    bush(c, r, w * 0.11, h * 0.93, 0.95, C.leafMid, [C.yellow, C.roseLight, C.white]);
+    bush(c, r, w * 0.9, h * 0.93, 0.95, C.leafLight, [C.terracottaLight, C.yellow, C.white]);
+    grassTufts(c, r, w, h * 0.82, h, 46);
+    for (let i = 0; i < 10; i++) {
+      const x = i < 5 ? w * (0.04 + r() * 0.19) : w * (0.77 + r() * 0.19);
+      flower(c, x, h * (0.89 + r() * 0.09), 0.9 + r() * 0.4, i % 2 ? C.yellow : C.terracottaLight);
+    }
+    // Delicate acoustic notes drifting near the upper outer corners.
+    note(c, w * 0.13, h * 0.24, 1.15, C.terracotta);
+    note(c, w * 0.2, h * 0.15, 0.9, C.wood);
+    note(c, w * 0.86, h * 0.27, 1.1, C.terracotta);
+    note(c, w * 0.91, h * 0.17, 0.85, C.wood);
   };
 
   S.jardimDefault = S.jardim;

@@ -17,6 +17,8 @@
   };
 
   const GUITAR_ASSET = 'assets/audio/violao-do-mario.mp3';
+  const STATIC_VOICE_MANIFEST = 'falas-manifest.json';
+  const STATIC_VOICE_DIR = 'assets/audio/falas/';
   const STATIC_HOSTING = typeof window !== 'undefined' && typeof window.location === 'object' &&
     (window.location.hostname.endsWith('.github.io') ||
      window.location.hostname.endsWith('.web.app') ||
@@ -52,10 +54,17 @@
   let guitarDecodePromise = null;
   let guitarSource = null;
   let guitarVersion = 0;
+  const guitarNodes = new Set();
+  let noiseBuffer = null;
 
   let readyClips = new Set();
+  let staticReadyClips = new Set();
   let sceneScripts = new Map();
   let statusRequest = null;
+  let staticManifestRequest = null;
+  const voiceBufferCache = new Map();
+  let lastVoiceSource = null;
+  let lastVoiceClipId = null;
   const sounding = new Set();
 
   function setDucking(active) {
@@ -136,6 +145,11 @@
       try { prev.stop(); } catch (_) {}
       try { prev.disconnect(); } catch (_) {}
     }
+    for (const node of guitarNodes) {
+      try { node.stop(); } catch (_) {}
+      try { node.disconnect(); } catch (_) {}
+    }
+    guitarNodes.clear();
   }
 
   function unlock() {
@@ -164,6 +178,8 @@
 
         guitarBuffer = null;
         guitarDecodePromise = null;
+        noiseBuffer = null;
+        voiceBufferCache.clear();
         decodeGuitar();
       }
       if (context.state !== 'running' && !resumeRequest) {
@@ -304,6 +320,119 @@
     });
   }
 
+  function playNikaGuitar() {
+    if (muted) return;
+    if (!context || context.state === 'closed') unlock();
+    if (!context || !guitarOutput) return;
+    if (context.state !== 'running' && !resumeRequest) return;
+    try {
+      stopGuitar();
+      // Original warm fingerpicked D-major / A7-resolve acoustic chord phrase
+      // distinct from Primo Mário's G-major nylon guitar recording.
+      const pluckNotes = [
+        [0.00, 146.83, 0.95, 0.17], // D3 bass thumb
+        [0.08, 220.00, 0.85, 0.14], // A3
+        [0.16, 293.66, 0.80, 0.15], // D4
+        [0.24, 369.99, 0.85, 0.16], // F#4
+        [0.42, 440.00, 0.55, 0.15], // A4 melody
+        [0.62, 369.99, 0.50, 0.13], // F#4
+        [0.80, 329.63, 0.55, 0.13], // E4
+        [0.98, 293.66, 0.90, 0.16], // D4
+        [1.06, 440.00, 0.85, 0.13], // A4 warm ring
+        [1.14, 587.33, 0.95, 0.12]  // D5 shimmer
+      ];
+      const now = context.currentTime + 0.01;
+      for (const [offset, hz, duration, gain] of pluckNotes) {
+        const start = now + offset;
+        const osc = context.createOscillator();
+        const overtone = context.createOscillator();
+        const filter = context.createBiquadFilter();
+        const env = context.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(hz, start);
+        overtone.type = 'sine';
+        overtone.frequency.setValueAtTime(hz * 2, start);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(Math.min(2600, hz * 5.2), start);
+        filter.frequency.exponentialRampToValueAtTime(Math.max(420, hz * 1.6), start + duration);
+        env.gain.setValueAtTime(0.0001, start);
+        env.gain.linearRampToValueAtTime(gain, start + 0.008);
+        env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+        const overtoneGain = context.createGain();
+        overtoneGain.gain.setValueAtTime(0.26, start);
+        osc.connect(filter);
+        overtone.connect(overtoneGain);
+        overtoneGain.connect(filter);
+        filter.connect(env);
+        env.connect(guitarOutput);
+        guitarNodes.add(osc);
+        guitarNodes.add(overtone);
+        sounding.add(osc);
+        sounding.add(overtone);
+        osc.onended = () => {
+          guitarNodes.delete(osc);
+          sounding.delete(osc);
+          try { osc.disconnect(); filter.disconnect(); env.disconnect(); } catch (_) {}
+        };
+        overtone.onended = () => {
+          guitarNodes.delete(overtone);
+          sounding.delete(overtone);
+          try { overtone.disconnect(); overtoneGain.disconnect(); } catch (_) {}
+        };
+        osc.start(start);
+        osc.stop(start + duration + 0.02);
+        overtone.start(start);
+        overtone.stop(start + Math.min(duration * 0.65, 0.45) + 0.02);
+      }
+    } catch (_) { /* Audio must never interrupt play. */ }
+  }
+
+  function playSuction() {
+    if (muted) return;
+    if (!context || context.state === 'closed') unlock();
+    if (!context || !output) return;
+    if (context.state !== 'running' && !resumeRequest) return;
+    try {
+      const now = context.currentTime + 0.005;
+      // Short soft filtered airflow swoosh (~170 ms) + tiny clean sparkle pop.
+      if (!noiseBuffer) {
+        const len = Math.floor(context.sampleRate * 0.22);
+        noiseBuffer = context.createBuffer(1, len, context.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        let b0 = 0;
+        for (let i = 0; i < len; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.85 * b0 + 0.15 * white;
+          data[i] = b0 * 2.2;
+        }
+      }
+      const noise = context.createBufferSource();
+      noise.buffer = noiseBuffer;
+      const bp = context.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.setValueAtTime(2.2, now);
+      bp.frequency.setValueAtTime(420, now);
+      bp.frequency.exponentialRampToValueAtTime(1180, now + 0.15);
+      const env = context.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.linearRampToValueAtTime(0.24, now + 0.035);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+      noise.connect(bp);
+      bp.connect(env);
+      env.connect(output);
+      sounding.add(noise);
+      noise.onended = () => {
+        sounding.delete(noise);
+        try { noise.disconnect(); bp.disconnect(); env.disconnect(); } catch (_) {}
+      };
+      noise.start(now);
+      noise.stop(now + 0.19);
+      // Tiny clean chime after the swoosh so cleaning feels rewarding yet gentle.
+      tone(now + 0.09, 698.46, 0.08, 'sine', 0.10, 0.01, 1.12);
+      tone(now + 0.15, 880.00, 0.11, 'sine', 0.09, 0.01, 0);
+    } catch (_) {}
+  }
+
   function play(kind) {
     if (kind === 'pause') {
       stopVoice();
@@ -311,6 +440,14 @@
     }
     if (kind === 'guitar') {
       playGuitar();
+      return;
+    }
+    if (kind === 'nikaGuitar') {
+      playNikaGuitar();
+      return;
+    }
+    if (kind === 'suction') {
+      playSuction();
       return;
     }
     playSynthCue(kind);
@@ -351,7 +488,28 @@
     }
   }
 
+  function refreshStaticClips() {
+    if (staticManifestRequest || typeof window.fetch !== 'function') return staticManifestRequest;
+    if (typeof window !== 'undefined' && window.location?.protocol === 'file:') return null;
+    const request = new AbortController();
+    const deadline = setTimeout(() => request.abort(), 3500);
+    staticManifestRequest = window.fetch(STATIC_VOICE_MANIFEST, { signal: request.signal, cache: 'no-cache' })
+      .then(async response => {
+        if (!response.ok) return;
+        const result = await response.json();
+        if (Array.isArray(result?.clips)) {
+          staticReadyClips = new Set(
+            result.clips.filter(id => typeof id === 'string' && /^corr-\d{2}$/.test(id))
+          );
+        }
+      })
+      .catch(() => { /* Static clips remain optional and fall back cleanly to speechSynthesis. */ })
+      .finally(() => { clearTimeout(deadline); staticManifestRequest = null; });
+    return staticManifestRequest;
+  }
+
   function refreshClips() {
+    if (!staticReadyClips.size) refreshStaticClips();
     if (STATIC_HOSTING || statusRequest || typeof window.fetch !== 'function') return statusRequest;
     const request = new AbortController();
     const deadline = setTimeout(() => request.abort(), 3500);
@@ -372,6 +530,39 @@
     return statusRequest;
   }
 
+  function startVoiceBuffer(buffer, version, sourceKind, id) {
+    if (muted || !buffer || !context || !voiceOutput) return false;
+    if (version !== sceneVersion || context.state !== 'running') return false;
+    try {
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(voiceOutput);
+      source.onended = () => {
+        try { source.disconnect(); } catch (_) {}
+        if (recording === source) recording = null;
+        if (sceneVersion === version) setVoiceActive(false);
+      };
+      recording = source;
+      lastVoiceSource = sourceKind;
+      lastVoiceClipId = id;
+      setVoiceActive(true);
+      source.start();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function fetchAndDecodeVoice(url, cacheMode, version, request) {
+    const response = await window.fetch(url, { signal: request.signal, cache: cacheMode });
+    if (!response.ok) return null;
+    const bytes = await response.arrayBuffer();
+    if (version !== sceneVersion || !context || context.state === 'closed') return null;
+    const buffer = await context.decodeAudioData(bytes);
+    if (version !== sceneVersion) return null;
+    return buffer;
+  }
+
   async function speak(text, clipOrIndex) {
     stopVoice();
     if (muted || !text) return;
@@ -382,44 +573,77 @@
     } else if (Number.isInteger(clipOrIndex) && clipOrIndex >= 0) {
       id = 'corr-' + String(clipOrIndex + 1).padStart(2, '0');
     }
-    if (STATIC_HOSTING || !id) {
+    if (!id) {
+      lastVoiceSource = 'synth';
+      lastVoiceClipId = null;
       speakOnDevice(text, version);
       return;
     }
-    if (statusRequest && !readyClips.has(id)) await statusRequest;
-    if (version !== sceneVersion) return;
+
+    if (!context || context.state === 'closed') unlock();
+    if (resumeRequest && context && context.state !== 'running') {
+      await Promise.race([
+        resumeRequest,
+        new Promise(resolve => setTimeout(resolve, 150))
+      ]);
+      if (version !== sceneVersion || muted) return;
+    }
+
+    if (!STATIC_HOSTING && statusRequest && !readyClips.has(id)) await statusRequest;
+    if (version !== sceneVersion || muted) return;
+    if (staticManifestRequest && !staticReadyClips.has(id)) await staticManifestRequest;
+    if (version !== sceneVersion || muted) return;
+
     const fallbackText = sceneScripts.get(id) || text;
-    if (!readyClips.has(id) || !context || !voiceOutput) {
+    if (!context || !voiceOutput || context.state !== 'running') {
+      lastVoiceSource = 'synth';
+      lastVoiceClipId = id;
+      speakOnDevice(fallbackText, version);
+      return;
+    }
+
+    const cached = voiceBufferCache.get(id);
+    if (cached && startVoiceBuffer(cached, version, 'cache', id)) {
+      return;
+    }
+
+    const candidates = [];
+    if (!STATIC_HOSTING && readyClips.has(id)) {
+      candidates.push({ url: '/api/narracao/audio/' + id, cache: 'no-cache', kind: 'api' });
+    }
+    if (staticReadyClips.has(id)) {
+      candidates.push({ url: STATIC_VOICE_DIR + id + '.mp3', cache: 'default', kind: 'static' });
+    }
+    if (!candidates.length) {
+      lastVoiceSource = 'synth';
+      lastVoiceClipId = id;
       speakOnDevice(fallbackText, version);
       return;
     }
 
     const request = new AbortController();
     voiceRequest = request;
-    const timeout = setTimeout(() => request.abort(), 4000);
+    const timeout = setTimeout(() => request.abort(), 5000);
     try {
-      const response = await window.fetch('/api/narracao/audio/' + id, {
-        signal: request.signal, cache: 'no-cache'
-      });
-      if (!response.ok) throw new Error('Clip unavailable');
-      const bytes = await response.arrayBuffer();
-      if (version !== sceneVersion) return;
-      const buffer = await context.decodeAudioData(bytes);
-      if (version !== sceneVersion) return;
-      if (request.signal.aborted || context.state !== 'running') throw new Error('Clip unavailable');
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      source.connect(voiceOutput);
-      source.onended = () => {
-        source.disconnect();
-        if (recording === source) recording = null;
-        if (sceneVersion === version) setVoiceActive(false);
-      };
-      recording = source;
-      setVoiceActive(true);
-      source.start();
-    } catch (_) {
-      if (sceneVersion === version) speakOnDevice(fallbackText, version);
+      for (const candidate of candidates) {
+        if (version !== sceneVersion || request.signal.aborted) return;
+        try {
+          const buffer = await fetchAndDecodeVoice(candidate.url, candidate.cache, version, request);
+          if (version !== sceneVersion) return;
+          if (!buffer) continue;
+          voiceBufferCache.set(id, buffer);
+          if (!request.signal.aborted && startVoiceBuffer(buffer, version, candidate.kind, id)) {
+            return;
+          }
+        } catch (_) {
+          if (version !== sceneVersion) return;
+        }
+      }
+      if (sceneVersion === version) {
+        lastVoiceSource = 'synth';
+        lastVoiceClipId = id;
+        speakOnDevice(fallbackText, version);
+      }
     } finally {
       clearTimeout(timeout);
       if (voiceRequest === request) voiceRequest = null;
@@ -442,6 +666,11 @@
       voiceActive,
       ducking,
       duckTarget,
+      staticClipsCount: staticReadyClips.size,
+      apiClipsCount: readyClips.size,
+      cachedVoiceClips: [...voiceBufferCache.keys()],
+      lastVoiceSource,
+      lastVoiceClipId,
       gains: {
         voice,
         sfx,

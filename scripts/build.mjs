@@ -5,6 +5,7 @@ const textTypes = {
   html: 'text/html; charset=utf-8',
   css: 'text/css; charset=utf-8',
   js: 'application/javascript; charset=utf-8',
+  json: 'application/json; charset=utf-8',
   svg: 'image/svg+xml'
 };
 
@@ -85,6 +86,28 @@ async function walkPublic(dir, prefix = '') {
   }
 }
 
+async function syncVoiceManifest() {
+  const falasDir = 'public/assets/audio/falas';
+  let clips = [];
+  try {
+    const entries = await readdir(falasDir, {withFileTypes: true});
+    clips = entries
+      .filter(entry => entry.isFile() && /^corr-\d{2}\.mp3$/.test(entry.name))
+      .map(entry => entry.name.slice(0, -4))
+      .sort();
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+  const manifestPath = 'public/falas-manifest.json';
+  const nextContent = JSON.stringify({clips}) + '\n';
+  let existing = null;
+  try { existing = await readFile(manifestPath, 'utf8'); } catch (_) {}
+  if (existing !== nextContent) {
+    await writeFile(manifestPath, nextContent, 'utf8');
+  }
+}
+
+await syncVoiceManifest();
 await walkPublic('public');
 assert(totalBinaryBytes <= MAX_TOTAL_BINARY_BYTES,
   `Total de assets binários excede limite (${totalBinaryBytes} > ${MAX_TOTAL_BINARY_BYTES}).`);

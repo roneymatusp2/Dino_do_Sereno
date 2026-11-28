@@ -6,22 +6,26 @@
     const keys = {
       ArrowLeft: 'left', KeyA: 'left',
       ArrowRight: 'right', KeyD: 'right',
-      ArrowUp: 'primary', Space: 'primary',
+      ArrowUp: 'up', KeyW: 'up',
+      ArrowDown: 'down', KeyS: 'down',
+      Space: 'primary',
       Enter: 'confirm', NumpadEnter: 'confirm',
       Escape: 'back',
       KeyP: 'menu'
     };
-    const confirmCodes = ['Space', 'Enter', 'NumpadEnter', 'ArrowUp'];
+    const confirmCodes = ['Space', 'Enter', 'NumpadEnter', 'ArrowUp', 'KeyW'];
     const backCodes = ['Escape'];
 
     let padKey = '';
     let wasConnected = false;
     let side = 0;
-    let downHeld = false;
+    let vert = 0;
     let crossDown = false;
     let circleDown = false;
     let menuDown = false;
     let albumDown = false;
+    let l1Down = false;
+    let r1Down = false;
     let currentCross = false;
     let currentCircle = false;
     let waitForNeutral = false;
@@ -54,7 +58,7 @@
     function isPadConfirmHeld() {
       if (currentCross) return true;
       const pad = getActivePad();
-      return Boolean(pad && (pressed(pad, 0) || pressed(pad, 12)));
+      return Boolean(pad && pressed(pad, 0));
     }
 
     function isPadBackHeld() {
@@ -97,11 +101,13 @@
 
     function resetEdges() {
       side = 0;
-      downHeld = false;
+      vert = 0;
       crossDown = false;
       circleDown = false;
       menuDown = false;
       albumDown = false;
+      l1Down = false;
+      r1Down = false;
       currentCross = false;
       currentCircle = false;
     }
@@ -125,11 +131,22 @@
         nextSide = 1;
       }
       const y = Number(pad.axes?.[1]) || 0;
-      const down = pressed(pad, 13) || y > 0.55 || (downHeld && y > 0.30);
-      const cross = pressed(pad, 0) || pressed(pad, 12);
+      const upButton = pressed(pad, 12);
+      const downButton = pressed(pad, 13);
+      let nextVert = 0;
+      if (upButton || downButton) {
+        nextVert = Number(downButton) - Number(upButton);
+      } else if (y < -0.55 || (vert < 0 && y < -0.30)) {
+        nextVert = -1;
+      } else if (y > 0.55 || (vert > 0 && y > 0.30)) {
+        nextVert = 1;
+      }
+      const cross = pressed(pad, 0);
       const circle = pressed(pad, 1);
       const options = pressed(pad, 9);
       const triangle = pressed(pad, 3);
+      const l1 = pressed(pad, 4);
+      const r1 = pressed(pad, 5);
       currentCross = cross;
       currentCircle = circle;
 
@@ -137,7 +154,7 @@
       if (waitForBackRelease && !circle) waitForBackRelease = false;
 
       if (waitForNeutral) {
-        if (!nextSide && !down && !cross && !circle && !options && !triangle) waitForNeutral = false;
+        if (!nextSide && !nextVert && !cross && !circle && !options && !triangle && !l1 && !r1) waitForNeutral = false;
       } else {
         if (triangle && !albumDown) {
           call('album');
@@ -147,16 +164,29 @@
           call('back');
         } else if (cross && !crossDown && !waitForConfirmRelease) {
           call('primary');
+        } else if (l1 && !l1Down) {
+          call('tab', -1);
+        } else if (r1 && !r1Down) {
+          call('tab', 1);
         }
         if (nextSide && nextSide !== side) call(nextSide < 0 ? 'left' : 'right');
-        else if (down && !downHeld) call('down');
+        else if (nextVert && nextVert !== vert) {
+          if (nextVert < 0) {
+            if (handlers.up) call('up');
+            else if (upButton) call('primary');
+          } else {
+            call('down');
+          }
+        }
       }
       side = nextSide;
-      downHeld = down;
+      vert = nextVert;
       crossDown = cross || waitForConfirmRelease;
       circleDown = circle || waitForBackRelease;
       menuDown = options;
       albumDown = triangle;
+      l1Down = l1;
+      r1Down = r1;
     }
 
     function poll() {
@@ -199,6 +229,9 @@
         } else if (action === 'back') {
           if (handlers.back) call('back');
           else call('menu');
+        } else if (action === 'up') {
+          if (handlers.up) call('up');
+          else call('primary');
         } else {
           call(action);
         }

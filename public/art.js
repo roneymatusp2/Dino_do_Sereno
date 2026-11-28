@@ -3,7 +3,9 @@
   'use strict';
 
   const STORAGE_KEY = 'dinoEspecie';
+  const PLAYER_STORAGE_KEY = 'serenoPersonagem';
   const DEFAULT_DINO = 'mascote';
+  const ROBO_ID = 'robo-aspirador';
   const FALLBACK_DINOS = [
     { id: 'mascote', name: 'Dinossaurinho', desc: 'O mascote da trilha' },
     { id: 'triceratopo', name: 'Tricerátopo', desc: 'Gola larga e três chifres' },
@@ -53,11 +55,175 @@
     selectedDino = resolveDinoId(id);
     try {
       localStorage.setItem(STORAGE_KEY, selectedDino);
+      localStorage.setItem(PLAYER_STORAGE_KEY, selectedDino);
     } catch (_) {}
+    selectedPlayerId = selectedDino;
     if (typeof window.SerenoDinos?.preload === 'function') {
       try { window.SerenoDinos.preload(selectedDino); } catch (_) {}
     }
     return selectedDino;
+  }
+
+  function lookupRosterEntry(id) {
+    if (!id || typeof id !== 'string') return null;
+    const roster = window.SerenoRoster;
+    if (roster) {
+      if (typeof roster.getById === 'function') {
+        const found = roster.getById(id);
+        if (found) return found;
+      }
+      if (typeof roster.get === 'function') {
+        const found = roster.get(id);
+        if (found) return found;
+      }
+      const pools = [
+        ...(Array.isArray(roster.dinos) ? roster.dinos : []),
+        ...(Array.isArray(roster.family) ? roster.family : []),
+        ...(Array.isArray(roster.robo) ? roster.robo : (roster.robo ? [roster.robo] : []))
+      ];
+      const match = pools.find(item => item && item.id === id);
+      if (match) return match;
+    }
+    if (id === ROBO_ID) {
+      return { id: ROBO_ID, category: 'robo', name: 'Robô aspirador', portrait: 'assets/gatos/aspirador.webp' };
+    }
+    const dinoMatch = getDinoList().find(item => item.id === id);
+    if (dinoMatch) return { ...dinoMatch, category: 'dinos' };
+    return null;
+  }
+
+  function resolvePlayerEntry(raw) {
+    let candidateId = null;
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (trimmed.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (parsed && typeof parsed.id === 'string') candidateId = parsed.id;
+        } catch (_) {}
+      } else {
+        candidateId = trimmed;
+      }
+    } else if (raw && typeof raw === 'object' && typeof raw.id === 'string') {
+      candidateId = raw.id;
+    }
+    const found = lookupRosterEntry(candidateId);
+    if (found) return found;
+    const fallbackId = resolveDinoId(candidateId);
+    return lookupRosterEntry(fallbackId) || { id: DEFAULT_DINO, category: 'dinos', name: 'Dinossaurinho' };
+  }
+
+  let selectedPlayerId = null;
+  function initSelectedPlayer() {
+    if (selectedPlayerId) return selectedPlayerId;
+    if (window.SerenoRoster && typeof window.SerenoRoster.loadChoice === 'function') {
+      selectedPlayerId = window.SerenoRoster.loadChoice();
+      return selectedPlayerId;
+    }
+    let saved = null;
+    try { saved = localStorage.getItem(PLAYER_STORAGE_KEY); } catch (_) {}
+    if (saved) {
+      const resolved = resolvePlayerEntry(saved);
+      selectedPlayerId = resolved.id;
+      return selectedPlayerId;
+    }
+    // Migrate legacy dinoEspecie save transparently on first open.
+    let legacy = null;
+    try { legacy = localStorage.getItem(STORAGE_KEY); } catch (_) {}
+    const migrated = resolveDinoId(legacy || selectedDino);
+    selectedPlayerId = migrated;
+    if (legacy) {
+      try { localStorage.setItem(PLAYER_STORAGE_KEY, migrated); } catch (_) {}
+    }
+    return selectedPlayerId;
+  }
+
+  function getSelectedPlayer() {
+    initSelectedPlayer();
+    const entry = resolvePlayerEntry(selectedPlayerId);
+    selectedPlayerId = entry.id;
+    if (entry.category === 'dinos') selectedDino = entry.id;
+    return entry;
+  }
+
+  function setSelectedPlayer(idOrEntry) {
+    const entry = resolvePlayerEntry(idOrEntry);
+    selectedPlayerId = entry.id;
+    if (window.SerenoRoster && typeof window.SerenoRoster.saveChoice === 'function') {
+      window.SerenoRoster.saveChoice(entry.id);
+    } else {
+      try {
+        localStorage.setItem(PLAYER_STORAGE_KEY, entry.id);
+        if (entry.category === 'dinos') {
+          localStorage.setItem(STORAGE_KEY, entry.id);
+        }
+      } catch (_) {}
+    }
+    if (entry.category === 'dinos') {
+      selectedDino = entry.id;
+      try { window.SerenoDinos?.preload?.(entry.id); } catch (_) {}
+    } else if (entry.category === 'family') {
+      const preloadPaths = [entry.portrait, entry.body].filter(Boolean);
+      if (preloadPaths.length) {
+        try { window.SerenoAssets?.preload?.(preloadPaths); } catch (_) {}
+      }
+    } else if (entry.category === 'robo') {
+      try { window.SerenoRobo?.preload?.(); } catch (_) {}
+      try { window.SerenoAssets?.preload?.(['assets/gatos/aspirador.webp']); } catch (_) {}
+    }
+    return entry;
+  }
+
+  function playablePortrait(ctx, x, y, scale = 1, time = 0, playerOrId) {
+    const entry = playerOrId ? resolvePlayerEntry(playerOrId) : getSelectedPlayer();
+    if (entry.category === 'robo') {
+      if (window.SerenoRobo && typeof window.SerenoRobo.drawPortrait === 'function') {
+        const handled = window.SerenoRobo.drawPortrait(ctx, x, y, scale, time);
+        if (handled !== false) return;
+      }
+      ctx.save(); ctx.translate(x, y); ctx.scale(scale * 1.4, scale * 1.4); vacuum(ctx, time); ctx.restore();
+      return;
+    }
+    if (entry.category === 'family') {
+      if (window.SerenoFamilyRunners && typeof window.SerenoFamilyRunners.drawPortrait === 'function') {
+        const handled = window.SerenoFamilyRunners.drawPortrait(ctx, x, y, scale, entry.id, time);
+        if (handled !== false) return;
+      }
+      if (entry.body) {
+        const img = window.SerenoAssets?.get?.(entry.body);
+        if (img && img.naturalWidth > 0) {
+          const targetH = 122 * scale * (entry.heightScale || 1);
+          const targetW = targetH * (img.naturalWidth / img.naturalHeight);
+          ctx.drawImage(img, x - targetW * 0.5, y - targetH, targetW, targetH);
+          return;
+        }
+      }
+      family(ctx, x, y, scale, entry.id === 'mamae' ? 'Rúbia' : entry.id === 'papai' ? 'Roney' : 'Sereno', time);
+      return;
+    }
+    dino(ctx, x, y, scale, time, 0, entry.id);
+  }
+
+  function playableRunner(ctx, x, y, scale = 1, time = 0, jump = 0, playerOrId, extra) {
+    const entry = playerOrId ? resolvePlayerEntry(playerOrId) : getSelectedPlayer();
+    const laneVel = Number(extra?.laneVel) || 0;
+    if (entry.category === 'robo') {
+      if (window.SerenoRobo && typeof window.SerenoRobo.drawRunner === 'function') {
+        const handled = window.SerenoRobo.drawRunner(ctx, x, y, scale, time, jump, extra || {});
+        if (handled !== false) return;
+      }
+      ctx.save(); ctx.translate(x, y); ctx.scale(scale * 1.35, scale * 1.35); vacuum(ctx, time); ctx.restore();
+      return;
+    }
+    if (entry.category === 'family') {
+      if (window.SerenoFamilyRunners && typeof window.SerenoFamilyRunners.drawRunner === 'function') {
+        const handled = window.SerenoFamilyRunners.drawRunner(ctx, x, y, scale, entry.id, time, jump, laneVel, extra);
+        if (handled !== false) return;
+      }
+      playablePortrait(ctx, x, y, scale, time, entry);
+      return;
+    }
+    runner(ctx, x, y, scale, time, jump, entry.id, extra);
   }
 
   function shape(ctx, path, fill, stroke, weight = 2) {
@@ -234,10 +400,10 @@
     fallbackDino(ctx, x, y, scale, time, jump);
   }
 
-  function runner(ctx, x, y, scale = 1, time = 0, jump = 0, speciesId) {
+  function runner(ctx, x, y, scale = 1, time = 0, jump = 0, speciesId, opts) {
     const id = resolveDinoId(speciesId || getSelectedDino());
     if (window.SerenoDinos && typeof window.SerenoDinos.drawRunner === 'function') {
-      const handled = window.SerenoDinos.drawRunner(ctx, x, y, scale, id, time, jump);
+      const handled = window.SerenoDinos.drawRunner(ctx, x, y, scale, id, time, jump, opts);
       if (handled !== false) return;
     }
     fallbackRunner(ctx, x, y, scale, time, jump);
@@ -520,11 +686,16 @@
   window.DinoArt = {
     dino,
     runner,
+    playablePortrait,
+    playableRunner,
     family,
     prop,
     bbq,
     getSelectedDino,
     setSelectedDino,
+    getSelectedPlayer,
+    setSelectedPlayer,
+    resolvePlayerEntry,
     getDinoList,
     resolveDinoId
   };

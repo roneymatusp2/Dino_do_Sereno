@@ -24,7 +24,7 @@
 
   let preferredDino = 'mascote';
   try {
-    const saved = localStorage.getItem('dinoEspecie');
+    const saved = localStorage.getItem('serenoPersonagem') || localStorage.getItem('dinoEspecie');
     if (saved && VALID_DINOS.has(saved)) preferredDino = saved;
   } catch (_) {}
 

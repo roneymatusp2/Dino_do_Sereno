@@ -41,6 +41,17 @@
 #padinfo{display:inline-flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:4px}
 body[data-pad="on"] .hint > svg{display:none}
 body[data-motion="minimo"] .dino-choice{transition:none}
+.who-shortcuts{display:flex;align-items:stretch;justify-content:center;gap:8px;flex-wrap:wrap;pointer-events:auto}
+.who-shortcut{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 10px 7px;border-radius:16px;font-size:clamp(12px,1.65vh,14px);font-weight:850;color:#234637;background:#fff4d4f5;border:2px solid #234637;box-shadow:inset 0 2px #fffdf0,inset 0 -3px #e3cf99,0 3px #173f3575;min-width:86px}
+.who-icon{display:block;width:56px;height:44px;border-radius:10px;background:#dff0cf;pointer-events:none}
+.who-shortcut.is-active{background:#ffea9e;border-color:#174c43;box-shadow:0 0 0 2.5px #fff5cc,0 3px #173f3585}
+.who-shortcut:active{transform:translateY(2px)}
+.pause-switch{min-width:196px}
+@media(max-height:480px){
+  .who-shortcuts{gap:5px}
+  .who-shortcut{flex-direction:row;padding:4px 9px;font-size:12px;min-width:0;min-height:34px}
+  .who-icon{width:30px;height:24px;border-radius:6px}
+}
 @media(orientation:landscape) and (max-height:520px){
   .dino-card{width:min(44rem,95vw);padding:10px 14px}
   .dino-heading{margin-bottom:6px}

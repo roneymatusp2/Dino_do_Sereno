@@ -22,7 +22,17 @@ const lines = [
   ['Mamãe', 'Olha a mamãe! Ela veio te dar um beijo, Sereno.'],
   ['Vovô', 'Olha o vovô ali perto do lago! Ele viu o dinossaurinho passar.'],
   ['Vovó', 'A vovó te achou, Sereno! Ela está acenando ali na trilha.'],
-  ['Nebraska de carona no Tom', 'Opa! Quem pegou carona no Tom? Foi a Nebraska!']
+  ['Nebraska de carona no Tom', 'Opa! Quem pegou carona no Tom? Foi a Nebraska!'],
+  ['Mamãe e Sereno no colo', 'Olha a mamãe com o Sereno no colo! Que abraço gostoso!'],
+  ['Passeio no parque', 'Olha a mamãe e o Sereno no parque com a Júlia e a Cora!'],
+  ['Belinha e prima Bia', 'Olha a Belinha e a prima Bia dando tchau pro Sereno!'],
+  ['Primas Valentina e Isabela', 'Olha a prima Valentina com a tiara de unicórnio e a prima Isabela de boné rosa!'],
+  ['Vovó Wania, Sereno e vovô Erasmo', 'Olha a vovó Wania, o vovô Erasmo e o Sereno juntinhos!'],
+  ['Tia Wanessa e tio Ulisses', 'A tia Wanessa e o tio Ulisses vieram de carro ver o dinossaurinho!'],
+  ['Tia Lela e Til Ilde', 'Olha a tia Lela e o Til Ilde dando tchau pro Sereno!'],
+  ['Tio Fábio e tia Aline', 'O tio Fábio e a tia Aline vieram torcer pelo dinossaurinho!'],
+  ['Tio Ari, vovó Wania e Til Ilde', 'Olha o tio Ari, a vovó Wania e o Til Ilde! Três tchauzinhos pro Sereno!'],
+  ['Tia Nika no violão', 'Escuta só! A tia Nika está tocando violão pra você, Sereno!']
 ];
 export const scenes = lines.map(([title, text], i) => ({
   id: 'corr-' + String(i + 1).padStart(2, '0'), title, text

@@ -78,8 +78,15 @@
     return entries[idx];
   }
 
+  function musicalCueKind(member = currentMember()) {
+    if (!member) return null;
+    if (member.name === 'Musica') return 'guitar';
+    if (member.name === 'TiaNikaViolao') return 'nikaGuitar';
+    return null;
+  }
+
   function isMusicaPage() {
-    return currentMember()?.name === 'Musica';
+    return Boolean(musicalCueKind());
   }
 
   function isGuitarFocused() {
@@ -126,7 +133,8 @@
     if (!entries?.length) return;
     page = (page + entries.length) % entries.length;
     const member = entries[page];
-    const isMusica = member.name === 'Musica';
+    const cueKind = musicalCueKind(member);
+    const isMusica = Boolean(cueKind);
     select.value = String(page);
     title.textContent = member.albumTitle || member.name;
     count.textContent = (page + 1) + ' de ' + entries.length;
@@ -136,6 +144,10 @@
       closeButton.focus({ preventScroll: true });
     }
     guitarButton.hidden = !isMusica;
+    if (isMusica) {
+      guitarButton.setAttribute('aria-label',
+        cueKind === 'nikaGuitar' ? 'Ouvir o violão da tia Nika' : 'Ouvir o violão rosa do primo Mário');
+    }
     canvas.classList.toggle('is-musical', isMusica);
 
     const w = 600, h = 400;
@@ -203,8 +215,8 @@
     note.hidden = !member.albumNote;
     if (speak) {
       window.DinoSound.unlock();
-      if (isMusica) {
-        window.DinoSound.play('guitar');
+      if (cueKind) {
+        window.DinoSound.play(cueKind);
         startStrumAnimation();
       } else {
         window.DinoSound.stopGuitar?.();
@@ -219,9 +231,10 @@
   }
 
   function playAlbumGuitar() {
-    if (!active() || !isMusicaPage()) return false;
+    const cueKind = musicalCueKind();
+    if (!active() || !cueKind) return false;
     window.DinoSound.unlock();
-    window.DinoSound.play('guitar');
+    window.DinoSound.play(cueKind);
     startStrumAnimation();
     return true;
   }
