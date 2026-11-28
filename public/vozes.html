@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#194837">
+  <meta name="referrer" content="no-referrer">
+  <title>Voz da família · Dino do Sereno</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/vozes.css">
+  <script src="/vozes.js" defer></script>
+</head>
+<body>
+  <main>
+    <a class="home" href="/"><img src="/icon.svg" alt="" width="32" height="32"> Voltar ao jogo</a>
+    <header>
+      <h1>Voz da família</h1>
+      <p id="intro">Ouça a voz que acompanha o dinossaurinho.</p>
+      <p><a href="https://storage.googleapis.com/eleven-public-prod/database/user/9BSPmhBJkheqxBPDvE6kddOa9rF3/voices/4dlXQwYXFHlCAUmQAu9j/RFEh6QLe3gyd8GbTvchG.mp3" target="_blank" rel="noopener noreferrer">Ouvir exemplo da voz Zozo na ElevenLabs</a></p>
+    </header>
+    <section id="voiceSetup" aria-labelledby="voiceHeading" hidden>
+      <h2 id="voiceHeading">Voz da ElevenLabs</h2>
+      <p>Na sua conta da ElevenLabs, crie uma chave restrita com acesso a <strong>Text to Speech</strong> e leitura de <strong>Voices</strong>. O servidor do jogo usa a chave digitada para chamar a ElevenLabs e a descarta após cada pedido. <a href="https://elevenlabs.io/app/developers/api-keys" target="_blank" rel="noopener noreferrer">Abrir as chaves da API na ElevenLabs</a>.</p>
+      <p id="configIssue" class="info" hidden>Em Environment variables, digite <strong>ELEVENLABS_API_KEY</strong> no campo <strong>Key</strong>. Em <strong>Value</strong>, salve a nova chave da ElevenLabs com <strong>Secret</strong> ligado.</p>
+      <label for="key">Chave da API <span id="keyHint"></span></label>
+      <div class="row">
+        <input id="key" type="password" autocorrect="off" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="Chave da ElevenLabs">
+        <button id="load" disabled>Buscar vozes</button>
+      </div>
+      <p id="voicesNotice" class="info" aria-live="polite"></p>
+      <div id="voicePicker">
+        <label for="voice">Escolher voz</label>
+        <select id="voice"></select>
+      </div>
+      <details id="manualArea">
+        <summary>Usar o ID de uma voz</summary>
+        <label for="manual">ID da voz na ElevenLabs</label>
+        <input id="manual" type="text" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="Cole o ID da voz">
+      </details>
+    </section>
+    <section aria-labelledby="sampleHeading">
+      <h2 id="sampleHeading">Ouça uma amostra</h2>
+      <p id="sampleGuide" hidden>Gere a fala de uma cena antes de preparar as demais. A ElevenLabs usa créditos na geração. O jogo guarda cada gravação para todas as próximas reproduções.</p>
+      <blockquote id="sampleText">Carregando a fala…</blockquote>
+      <div class="row">
+        <button id="sample" class="gold" hidden disabled>Gerar amostra</button>
+        <button id="listen" hidden disabled>Ouvir amostra</button>
+      </div>
+      <p id="sampleNote" class="info"></p>
+    </section>
+    <section id="bulkSetup" aria-labelledby="restHeading" hidden>
+      <h2 id="restHeading">Preparar o restante</h2>
+      <p id="remaining">Carregando as cenas…</p>
+      <progress id="progress" value="0" max="1" aria-label="Cenas com áudio pronto"></progress>
+      <div class="row">
+        <button id="bulk" class="gold" disabled>Gerar falas restantes</button>
+        <button id="cancel" hidden>Parar após esta fala</button>
+      </div>
+    </section>
+    <a id="ownerSignIn" href="/signin-with-chatgpt?return_to=%2Fvozes" target="_top" hidden>Entrar com a conta que administra o jogo</a>
+    <p id="status" role="status" aria-live="polite">Carregando as vozes…</p>
+    <button id="retry" hidden>Atualizar cenas</button>
+  </main>
+</body>
+</html>
