@@ -6,6 +6,7 @@
   const HOME_STATIC_ASSETS = new Set([
     'assets/familia/roney-corpo.webp',
     'assets/familia/rubia-corpo.webp',
+    'assets/familia/rubia-retrato.webp',
     'assets/familia/sereno-corpo.webp',
     'assets/gatos/tom-corpo.webp',
     'assets/gatos/montana-corpo.webp',

@@ -372,15 +372,20 @@
     return statusRequest;
   }
 
-  async function speak(text, sceneIndex) {
+  async function speak(text, clipOrIndex) {
     stopVoice();
     if (muted || !text) return;
     const version = sceneVersion;
-    if (STATIC_HOSTING || !Number.isInteger(sceneIndex) || sceneIndex < 0) {
+    let id = null;
+    if (typeof clipOrIndex === 'string' && /^corr-\d{2}$/.test(clipOrIndex)) {
+      id = clipOrIndex;
+    } else if (Number.isInteger(clipOrIndex) && clipOrIndex >= 0) {
+      id = 'corr-' + String(clipOrIndex + 1).padStart(2, '0');
+    }
+    if (STATIC_HOSTING || !id) {
       speakOnDevice(text, version);
       return;
     }
-    const id = 'corr-' + String(sceneIndex + 1).padStart(2, '0');
     if (statusRequest && !readyClips.has(id)) await statusRequest;
     if (version !== sceneVersion) return;
     const fallbackText = sceneScripts.get(id) || text;

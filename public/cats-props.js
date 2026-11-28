@@ -264,6 +264,14 @@
     // 1. Robot vacuum on the right (matching Photo 01!)
     ctx.save();
     ctx.translate(20, hum);
+    // Subtle soft air-glide shimmer beneath vacuum bumper when live (frozen at t === 0)
+    if (live) {
+      const breeze = 0.16 + 0.10 * Math.sin(t * 4.0);
+      ctx.save();
+      ctx.globalAlpha = breeze;
+      oval(ctx, 0, 1, 52, 9, '#fff2c2');
+      ctx.restore();
+    }
     drawVacuumDeck(ctx, 0, 2, 102, 48, t);
 
     // 2. Montana sitting on LEFT of vacuum, Nebraska sitting on RIGHT (exact Photo 01 layout!)
@@ -332,11 +340,11 @@
     if (tom) ctx.drawImage(tom, -49, -95, 98, 98);
     else fallbackCatBody(ctx, 'Tom');
 
-    // 2. Nebraska perched securely right on Tom's plush back (between his head & upright tail!)
-    const nebBob = live ? Math.sin(t * 4.2 - 0.6) * 1.1 : 0;
-    const nebTilt = live ? Math.sin(t * 2.1) * 0.025 : 0;
+    // 2. Nebraska perched securely right on Tom's plush back (tightly synced to Tom's stride!)
+    const nebBob = live ? Math.sin(t * 4.2 - 0.35) * 0.55 : 0;
+    const nebTilt = live ? Math.sin(t * 2.1) * 0.020 : 0;
     // Soft grounded shadow on Tom's black fur under Nebraska's paws
-    oval(ctx, 13, -44, 15, 4.2, 'rgba(14, 16, 18, 0.36)');
+    oval(ctx, 13, -44, 15.5, 4.4, 'rgba(14, 16, 18, 0.38)');
     ctx.save();
     ctx.translate(13, -42 + nebBob);
     ctx.rotate(nebTilt);
@@ -475,19 +483,34 @@
     const img = getImg(kind);
     if (img) {
       if (kind === 'leaf') {
-        // High-contrast collectible leaf with warm inviting halo shimmer (frozen at t === 0)
+        // High-contrast collectible leaf with inviting warm halo & delicate star glint (frozen at t === 0)
         const pulse = t ? (1 + Math.sin(t * 2.8) * 0.04) : 1;
         if (t) ctx.rotate(Math.sin(t * 2.6) * 0.065);
         ctx.save();
-        ctx.globalAlpha = t ? (0.34 + 0.14 * Math.sin(t * 3.1)) : 0.28;
-        const glow = ctx.createRadialGradient(0, -28, 4, 0, -28, 36);
-        glow.addColorStop(0, '#fff4a8');
+        ctx.globalAlpha = t ? (0.36 + 0.14 * Math.sin(t * 3.1)) : 0.30;
+        const glow = ctx.createRadialGradient(0, -28, 4, 0, -28, 38);
+        glow.addColorStop(0, '#fff6b2');
+        glow.addColorStop(0.55, 'rgba(255, 244, 168, 0.36)');
         glow.addColorStop(1, 'rgba(255, 244, 168, 0)');
         ctx.fillStyle = glow;
-        ctx.beginPath(); ctx.arc(0, -28, 36, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, -28, 38, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
         const sz = 62 * pulse;
         ctx.drawImage(img, -sz * 0.5, -sz + 4, sz, sz);
+        // Subtle sunlit sparkle dot near upper-left dewdrop when animated (frozen at t === 0)
+        if (t) {
+          const sp = 0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(t * 3.8), 2);
+          ctx.save();
+          ctx.globalAlpha = sp * 0.85;
+          ctx.translate(-7, -37);
+          ctx.fillStyle = '#fffbe0';
+          ctx.beginPath();
+          ctx.moveTo(0, -5.5); ctx.quadraticCurveTo(0.8, -0.8, 5.5, 0);
+          ctx.quadraticCurveTo(0.8, 0.8, 0, 5.5); ctx.quadraticCurveTo(-0.8, 0.8, -5.5, 0);
+          ctx.quadraticCurveTo(-0.8, -0.8, 0, -5.5);
+          ctx.fill();
+          ctx.restore();
+        }
       } else if (kind === 'rock') {
         // Grounded mossy boulder — bottom of stone sits at 93% of 300x256
         ctx.drawImage(img, -48, -76, 96, 82);

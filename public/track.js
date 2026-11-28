@@ -219,6 +219,14 @@
     // Near emerald forest ridge
     ridgeline(c, w, h, [[-.03, .226], [.035, .196], [.12, .236], [.197, .263], [.25, .246], [.35, .269], [.46, .282], [.59, .272], [.70, .254], [.76, .248], [.82, .217], [.89, .236], [1.03, .199]], '#4e978a', '#7db796');
 
+    // Warm golden-ivory atmospheric veil softening distant valley horizon for deeper storybook perspective
+    const hMist = c.createLinearGradient(0, h * 0.21, 0, h * 0.33);
+    hMist.addColorStop(0, 'rgba(255, 244, 206, 0)');
+    hMist.addColorStop(0.62, 'rgba(255, 244, 206, 0.22)');
+    hMist.addColorStop(1, 'rgba(240, 242, 202, 0)');
+    c.fillStyle = hMist;
+    c.fillRect(0, h * 0.21, w, h * 0.12);
+
     // Painterly storybook treetops along horizon (warm sunlit crown highlights!)
     for (let i = 0; i < 27; i++) {
       const x = (i + 0.15) * w / 26, wave = Math.sin(i * 0.71 + 0.5);
@@ -284,28 +292,44 @@
     c.moveTo(w * .89, h * .326); c.quadraticCurveTo(w * .94, h * .332, w * .98, h * .337);
     c.stroke();
 
-    // Rich gouache groves framing the valley hills
-    for (const [x, y, s] of [[.05, .325, .00095], [.22, .323, .00049], [.38, .312, .00018], [.01, .421, .00142], [.82, .327, .00045], [.91, .345, .00078], [1, .414, .00118]]) {
+    // Rich gouache groves framing the upper valley hills (positioned ABOVE y=0.47h so
+    // wide encounters at z=0.72 — Parque, MamaeColo, Quintal, AriWaniaIlde, Gatinhos —
+    // stand cleanly against open sunlit meadow grass with zero visual clutter behind faces!)
+    for (const [x, y, s] of [[.05, .322, .00095], [.22, .320, .00049], [.38, .312, .00018], [.01, .404, .00138], [.82, .325, .00045], [.91, .342, .00078], [1, .402, .00116]]) {
       grove(c, x * w, y * h, m * s, '#4d9276', '#67aa82', '#95c488');
     }
-    for (const [x, y, s] of [[-.02, .482, .00165], [.095, .438, .00088], [.969, .502, .00105], [1.07, .540, .0024]]) {
+    for (const [x, y, s] of [[-.04, .448, .00142], [.085, .418, .00076], [.985, .454, .00095], [1.08, .474, .00195]]) {
       grove(c, x * w, y * h, m * s, '#3f826a', '#599d79', '#89be82');
     }
 
-    // Painterly storybook grass tufts & tiny meadow wildflowers scattered calmly along the banks
+    // Serene sunlit grassy clearing glow behind both encounter zones (z ~ 0.68, lane ±2.0)
+    // so visiting faces pop with warm storybook clarity on both 834x1194 and 390x844!
+    for (const side of [-1, 1]) {
+      const cp = project(w, h, 0.68, side * 1.98);
+      const clrR = Math.max(w * 0.24, 120 * cp.scale);
+      const clr = c.createRadialGradient(cp.x, cp.y - 36 * cp.scale, 8, cp.x, cp.y - 26 * cp.scale, clrR);
+      clr.addColorStop(0, 'rgba(220, 238, 162, 0.26)');
+      clr.addColorStop(0.6, 'rgba(182, 222, 150, 0.10)');
+      clr.addColorStop(1, 'rgba(182, 222, 150, 0)');
+      c.fillStyle = clr;
+      c.beginPath(); c.ellipse(cp.x, cp.y - 26 * cp.scale, clrR, clrR * 0.68, 0, 0, TAU); c.fill();
+    }
+
+    // Painterly storybook grass tufts & delicate wildflowers scattered calmly along the banks
+    // (skipping the face band z=0.52..0.74 directly behind encounter portraits)
     for (let i = 0; i < 48; i++) {
       const z = 0.16 + mod(i * 0.28717, 1.14);
       const lane = (i % 2 ? -1 : 1) * (1.74 + mod(i * 0.721, 1.85));
+      if (z > 0.54 && z < 0.74 && Math.abs(lane) < 2.55) continue;
       const p = project(w, h, z, lane), s = p.scale;
-      ellipse(c, p.x, p.y, 16 * s, 2.8 * s, 'rgba(30, 96, 74, 0.24)');
+      ellipse(c, p.x, p.y, 16 * s, 2.8 * s, 'rgba(30, 96, 74, 0.22)');
       const col = i % 3 === 0 ? '#a1cc82' : '#7eb77e';
       path(c, col, [
         [p.x - 5 * s, p.y], [p.x - 10 * s, p.y - 9 * s], [p.x - 2 * s, p.y - 4.5 * s],
         [p.x + 1 * s, p.y - 14 * s], [p.x + 3.5 * s, p.y - 4.5 * s],
         [p.x + 10 * s, p.y - 8.5 * s], [p.x + 6 * s, p.y]
       ]);
-      // Subtle tiny buttercup / coral meadow dots in mid-distance
-      if (i % 5 === 0 && z > 0.30 && z < 0.92) {
+      if (i % 5 === 0 && z > 0.28 && z < 0.92) {
         ellipse(c, p.x + (rng() - 0.5) * 10 * s, p.y - 9 * s, 2.4 * s, 2.2 * s, i % 10 === 0 ? '#fce38a' : '#f6aba0');
       }
     }
@@ -387,33 +411,44 @@
     drawStaticTrailTexture(c, w, h);
 
     // 2. Stationary multi-layered illustrated gouache foliage margins!
-    //    Sorted far -> near, keeping an open sunlit clearing around the encounter zone (z=0.72, lane ±1.86)
-    //    so visiting family & cats pop cleanly against green grass without overlapping tree trunks!
+    //    Sorted far -> near, leaving wide open sunlit clearings around z=0.52..0.82 on BOTH banks
+    //    so wide encounters (Parque, MamaeColo, Quintal, AriWaniaIlde, Gatinhos, Carona) read cleanly!
     const plants = [
       // Far gateway depth tier (storybook trees & palms framing the valley entrance)
-      ['tree',   0.26, -3.15, 0.96],
-      ['tree',   0.29,  3.20, 0.92],
-      ['bush',   0.36, -2.55, 0.78],
-      ['palm',   0.38,  2.78, 0.86],
-      ['bush',   0.42,  2.32, 0.72],
-      // Mid-forest tier (rich palms, canopy trees & flowering shrubs cleanly behind z=0.72 clearing)
-      ['tree',   0.45, -2.96, 0.94],
-      ['tree',   0.45,  3.10, 0.92],
-      ['palm',   0.49, -2.42, 0.84],
-      ['palm',   0.50,  2.54, 0.84],
-      ['bush',   0.54, -2.08, 0.70],
-      ['flower', 0.55,  2.14, 0.78],
-      ['bush',   0.58,  2.30, 0.66],
-      // Foreground cozy storybook bank accents (cleanly below the z=0.72 encounter zone!)
-      ['fern',   0.85, -2.18, 0.84],
-      ['fern',   0.86,  2.16, 0.84],
-      ['flower', 0.91, -1.80, 0.76],
-      ['bush',   0.94,  2.06, 0.80],
-      ['bush',   0.98, -2.04, 0.82],
-      ['flower', 0.99,  1.84, 0.74],
-      ['fern',   1.07,  1.88, 0.82],
-      ['fern',   1.08, -1.88, 0.82]
+      ['tree',   0.25, -3.15, 0.94],
+      ['tree',   0.28,  3.20, 0.90],
+      ['bush',   0.34, -2.58, 0.76],
+      ['palm',   0.36,  2.78, 0.84],
+      ['bush',   0.39,  2.36, 0.68],
+      // Mid-upper forest tier (cleanly above the z=0.72 encounter heads on both 834x1194 & 390x844!)
+      ['tree',   0.42, -3.02, 0.90],
+      ['tree',   0.42,  3.12, 0.88],
+      ['palm',   0.45, -2.52, 0.80],
+      ['palm',   0.46,  2.60, 0.80],
+      ['bush',   0.48, -2.18, 0.64],
+      ['flower', 0.49,  2.22, 0.72],
+      // Foreground cozy storybook bank accents (cleanly BELOW the z=0.72 encounter feet!)
+      ['fern',   0.86, -2.14, 0.82],
+      ['fern',   0.87,  2.14, 0.82],
+      ['flower', 0.92, -1.80, 0.74],
+      ['bush',   0.95,  2.08, 0.78],
+      ['bush',   0.98, -2.06, 0.80],
+      ['flower', 0.99,  1.84, 0.72],
+      ['fern',   1.07,  1.88, 0.80],
+      ['fern',   1.08, -1.88, 0.80]
     ];
+
+    // Delicate painted gouache grass blades kissing the outer trail berm (static in cache)
+    for (let i = 0; i < 22; i++) {
+      const z = 0.22 + (i / 22) * 0.92;
+      const side = i % 2 === 0 ? -1 : 1;
+      const p = project(w, h, z, side * 1.66);
+      const s = p.scale;
+      path(c, i % 4 === 0 ? '#7bb876' : '#539068', [
+        [p.x - 3 * s, p.y], [p.x - 5.5 * s, p.y - 6.5 * s], [p.x - 0.5 * s, p.y - 3 * s],
+        [p.x + 1.5 * s, p.y - 8.5 * s], [p.x + 4 * s, p.y]
+      ]);
+    }
 
     for (const [kind, depth, lane, size] of plants) {
       const p = project(w, h, depth, lane);
@@ -485,6 +520,24 @@
 
     // Subtle filtered warm forest light (strictly frozen when minimal === true)
     drawFilteredSunlight(c, w, h, minimal ? 0 : time, minimal);
+
+    // Delicate golden forest pollen / sun-motes drifting ultra-gently in upper valley air
+    // (strictly disabled when minimal === true -> 0 differing pixels in Minimal Motion!)
+    if (!minimal) {
+      const m = Math.min(w, h);
+      for (let i = 0; i < 6; i++) {
+        const bx = w * (0.12 + ((i * 0.163) % 0.78));
+        const by = h * (0.22 + (i % 3) * 0.068);
+        const mx = bx + Math.sin(time * (0.34 + i * 0.05) + i * 1.9) * m * 0.016;
+        const my = by + Math.cos(time * (0.28 + i * 0.04) + i * 1.3) * m * 0.010;
+        const a = 0.16 + 0.18 * (0.5 + 0.5 * Math.sin(time * 0.9 + i * 2.1));
+        const r = m * (0.0026 + (i % 2) * 0.0012);
+        c.globalAlpha = a;
+        ellipse(c, mx, my, r * 2.2, r * 2.2, 'rgba(255, 240, 178, 0.45)');
+        ellipse(c, mx, my, r, r, '#fff9d6');
+      }
+      c.globalAlpha = 1;
+    }
 
     // Gentle soft sand marks indicate steady forward travel (frozen when minimal === true)
     const travel = minimal ? 0 : distance * 0.009;

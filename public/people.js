@@ -167,10 +167,13 @@
   }
   const SPRITES = {
     Roney: { bust: 'assets/familia/roney-retrato.webp', body: 'assets/familia/roney-corpo.webp', bodyH: 116, bustSize: 114, bustOffsetY: 110, phase: 0 },
-    'Rúbia': { bust: 'assets/familia/rubia-retrato.webp', body: 'assets/familia/rubia-corpo.webp', bodyH: 114, bustSize: 114, bustOffsetY: 110, phase: 0.7 },
+    'Rúbia': { bust: 'assets/familia/rubia-retrato.webp', body: 'assets/familia/rubia-corpo.webp', bodyH: 115, bustSize: 114, bustOffsetY: 110, phase: 0.7 },
     Sereno: { bust: 'assets/familia/sereno-retrato.webp', body: 'assets/familia/sereno-corpo.webp', bodyH: 92, bustSize: 108, bustOffsetY: 106, phase: 1.4 },
     'Vovô': { bust: 'assets/familia/vovo-lago-retrato.webp', body: 'assets/familia/vovo-lago-corpo.webp', bodyH: 115, bustSize: 112, bustOffsetY: 109, phase: 0.4 },
-    'Vovó': { bust: 'assets/familia/vovo-12-retrato.webp', body: 'assets/familia/vovo-12-corpo.webp', bodyH: 111, bustSize: 112, bustOffsetY: 109, phase: 1.1 }
+    'Vovó': { bust: 'assets/familia/vovo-12-retrato.webp', body: 'assets/familia/vovo-12-corpo.webp', bodyH: 111, bustSize: 112, bustOffsetY: 109, phase: 1.1 },
+    MamaeColo: { bust: 'assets/familia/mamae-colo-retrato.webp', body: 'assets/familia/mamae-colo-corpo.webp', bodyH: 106, bustSize: 114, bustOffsetY: 110, phase: 0.5, shadowRx: 32 },
+    MamaeParque: { bust: 'assets/familia/mamae-parque-retrato.webp', body: 'assets/familia/mamae-parque-corpo.webp', bodyH: 115, bustSize: 112, bustOffsetY: 109, phase: 0.3 },
+    JuliaCora: { bust: 'assets/familia/julia-cora-retrato.webp', body: 'assets/familia/julia-cora-corpo.webp', bodyH: 115, bustSize: 112, bustOffsetY: 109, phase: 1.0 }
   };
 
   function drawSprite(c, x, y, scale, name, time, opts) {
@@ -191,14 +194,14 @@
       c.drawImage(img, -w * 0.5, -spec.bustOffsetY, w, sz);
     } else {
       const moving = time !== 0;
-      const sway = moving ? Math.sin(time * 1.9 + spec.phase) * 0.028 : 0;
+      const sway = moving ? Math.sin(time * 1.9 + spec.phase) * (name === 'MamaeColo' ? 0.015 : 0.026) : 0;
       const breath = moving ? Math.sin(time * 2.6 + spec.phase) * 0.013 : 0;
       const h = spec.bodyH;
       const w = h * (img.naturalWidth / img.naturalHeight);
-      oval(c, 0, -1, name === 'Sereno' ? 19 : 23, 3.8, 'rgba(35,78,62,.18)');
+      oval(c, 0, -1, spec.shadowRx || (name === 'Sereno' ? 19 : 23), 3.8, 'rgba(35,78,62,.18)');
       c.rotate(sway);
       c.scale(1 - breath * 0.45, 1 + breath);
-      c.drawImage(img, -w * 0.5, -h * 0.965, w, h);
+      c.drawImage(img, -w * 0.5, -h * 0.962, w, h);
     }
     c.restore();
     return true;
@@ -215,7 +218,7 @@
   }
 
   function draw(c, x, y, scale = 1, name = 'Roney', time = 0, opts) {
-    if (!['Roney', 'Rúbia', 'Sereno', 'Avós', 'Vovô', 'Vovó'].includes(name)) return false;
+    if (!['Roney', 'Rúbia', 'Sereno', 'Avós', 'Vovô', 'Vovó', 'MamaeColo', 'Parque'].includes(name)) return false;
     if (name === 'Avós') {
       const loader = window.SerenoAssets;
       const closeup = Boolean(opts && opts.closeup);
@@ -231,6 +234,32 @@
         }
         return true;
       }
+    } else if (name === 'Parque') {
+      const loader = window.SerenoAssets;
+      const closeup = Boolean(opts && opts.closeup);
+      const ready = loader && loader.get(closeup ? SPRITES.MamaeParque.bust : SPRITES.MamaeParque.body)
+        && loader.get(closeup ? SPRITES.JuliaCora.bust : SPRITES.JuliaCora.body);
+      if (ready) {
+        if (closeup) {
+          drawSprite(c, x - 24 * scale, y - 14 * scale, scale * .74, 'MamaeParque', time, opts);
+          drawSprite(c, x + 24 * scale, y - 14 * scale, scale * .74, 'JuliaCora', time + .5, opts);
+        } else {
+          // Exact Photo 27 left -> right: Mamãe holding Sereno on left, Júlia holding Cora on right!
+          drawSprite(c, x - 25 * scale, y, scale * .93, 'MamaeParque', time, opts);
+          drawSprite(c, x + 25 * scale, y, scale * .93, 'JuliaCora', time !== 0 ? time + .5 : 0, opts);
+        }
+        return true;
+      }
+      // Graceful Canvas fallback while images load
+      draw(c, x - 18 * scale, y, scale * .86, 'Rúbia', time, opts);
+      draw(c, x + 16 * scale, y + 2 * scale, scale * .68, 'Sereno', time !== 0 ? time + .6 : 0, opts);
+      return true;
+    } else if (name === 'MamaeColo') {
+      if (drawSprite(c, x, y, scale, 'MamaeColo', time, opts)) return true;
+      // Graceful Canvas fallback while image loads
+      draw(c, x - 10 * scale, y, scale * .90, 'Rúbia', time, opts);
+      draw(c, x + 10 * scale, y + 2 * scale, scale * .66, 'Sereno', time !== 0 ? time + .5 : 0, opts);
+      return true;
     } else if (SPRITES[name] && drawSprite(c, x, y, scale, name, time, opts)) {
       return true;
     }

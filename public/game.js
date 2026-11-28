@@ -359,13 +359,13 @@
   }
 
   function showFamily() {
-    const sceneIndex = visit % family.length;
-    visitor = family[sceneIndex]; visit++; visitTime = 0;
+    const runList = cast.getRunEntries ? cast.getRunEntries() : family;
+    visitor = runList[visit % runList.length]; visit++; visitTime = 0;
     byId('who').textContent = visitor.title; byId('message').textContent = visitor.line;
     byId('callout').hidden = false;
     paintCallout();
     sound.play(visitor.name === 'Musica' ? 'guitar' : visitor.pet ? 'cats' : 'family');
-    sound.speak(visitor.voice, sceneIndex);
+    sound.speak(visitor.voice, visitor.clipId);
   }
   function addRow() {
     const obstacleLane = Math.floor(Math.random() * 3) - 1;
@@ -416,7 +416,12 @@
   }
   function greet(p, s) {
     const riding = visitor.name === 'Gatinhos' || visitor.name === 'Carona';
-    const margin = (visitor.name === 'Quintal' ? 72 : visitor.name === 'Gatinhos' ? 65 : 42) * s;
+    const wideMargin = visitor.name === 'Quintal' ? 72
+      : visitor.name === 'Gatinhos' ? 65
+      : ['Parque', 'AriWaniaIlde', 'WaniaErasmo'].includes(visitor.name) ? 62
+      : ['BelinhaBia', 'Primas', 'WanessaUlisses', 'LelaIlde', 'FabioAline'].includes(visitor.name) ? 50
+      : 42;
+    const margin = wideMargin * s;
     const x = clamp(p.x, margin, w - margin);
     const y = p.y - (riding && !minimal ? Math.sin(visitTime * 2) * s : 0);
     ctx.save();
@@ -513,6 +518,7 @@
       try { window.Parentes?.preload?.(); } catch (_) {}
       try { window.SerenoCouples?.preload?.(); } catch (_) {}
       try { window.SerenoEncontros?.preload?.(); } catch (_) {}
+      try { window.SerenoNovosParentes?.preload?.(); } catch (_) {}
     };
     if (typeof window.requestIdleCallback === 'function') {
       window.requestIdleCallback(backgroundLoad, { timeout: 900 });

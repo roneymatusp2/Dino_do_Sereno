@@ -140,50 +140,55 @@
 
     const w = 600, h = 400;
     ctx.clearRect(0, 0, w, h);
-    const sky = ctx.createLinearGradient(0, 0, 0, h);
-    const palettes = [
-      ['#c7e8d5', '#f1e9ac', '#c9db95', '#a9cd88'],
-      ['#f4dcba', '#ffebbd', '#e6ce93', '#c9c88b'],
-      ['#c9e8e7', '#e4f0c7', '#c5dcac', '#9ecab0']
-    ];
-    const p = palettes[page % palettes.length];
-    sky.addColorStop(0, p[0]); sky.addColorStop(1, p[1]);
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#fff5cd'; ctx.beginPath(); ctx.arc(470, 90, 38, 0, Math.PI * 2); ctx.fill();
-    function hill(y, shift, colour) {
-      ctx.fillStyle = colour; ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(0, y);
-      ctx.bezierCurveTo(110, y - 35 - shift, 180, y + 36, 308, y - 8);
-      ctx.bezierCurveTo(435, y - 48, 510, y - 40 + shift, 600, y - 8);
-      ctx.lineTo(w, h); ctx.fill();
-    }
-    hill(275, 10, p[2]); hill(322, -10, p[3]);
-    if (member.name === 'Quintal') {
-      // The wooden pergola and hanging ferns from the family courtyard.
-      ctx.fillStyle = '#dabe77'; ctx.fillRect(0, 170, w, 114);
-      ctx.fillStyle = '#ad8655'; ctx.fillRect(21, 0, 11, 295); ctx.fillRect(560, 0, 11, 295);
-      ctx.fillStyle = '#795d43'; ctx.fillRect(0, 62, w, 15);
-      for (const x of [54, 548]) {
-        ctx.save(); ctx.translate(x, 81);
-        for (let leaf = 0; leaf < 9; leaf++) {
-          const angle = (leaf - 4) * .24, len = 58 + 12 * Math.cos(leaf * 2);
-          ctx.save(); ctx.rotate(angle); ctx.strokeStyle = '#547d4c'; ctx.lineWidth = 1.7;
-          ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(8, len * .5, 4, len); ctx.stroke();
-          for (let y = 7; y < len; y += 7) {
-            ctx.fillStyle = leaf % 2 ? '#72a662' : '#89b86e'; const radius = 1 + (1 - y / len) * 7;
-            for (const side of [-1, 1]) {
-              ctx.beginPath(); ctx.ellipse(4 + side * radius * .8, y, radius, 2.5, side * .48, 0, Math.PI * 2); ctx.fill();
+    const customBg = window.SerenoAlbumBg && typeof window.SerenoAlbumBg.draw === 'function'
+      ? window.SerenoAlbumBg.draw(ctx, w, h, member, page)
+      : false;
+    if (customBg !== true) {
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      const palettes = [
+        ['#c7e8d5', '#f1e9ac', '#c9db95', '#a9cd88'],
+        ['#f4dcba', '#ffebbd', '#e6ce93', '#c9c88b'],
+        ['#c9e8e7', '#e4f0c7', '#c5dcac', '#9ecab0']
+      ];
+      const p = palettes[page % palettes.length];
+      sky.addColorStop(0, p[0]); sky.addColorStop(1, p[1]);
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#fff5cd'; ctx.beginPath(); ctx.arc(470, 90, 38, 0, Math.PI * 2); ctx.fill();
+      function hill(y, shift, colour) {
+        ctx.fillStyle = colour; ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(0, y);
+        ctx.bezierCurveTo(110, y - 35 - shift, 180, y + 36, 308, y - 8);
+        ctx.bezierCurveTo(435, y - 48, 510, y - 40 + shift, 600, y - 8);
+        ctx.lineTo(w, h); ctx.fill();
+      }
+      hill(275, 10, p[2]); hill(322, -10, p[3]);
+      if (member.name === 'Quintal') {
+        // The wooden pergola and hanging ferns from the family courtyard.
+        ctx.fillStyle = '#dabe77'; ctx.fillRect(0, 170, w, 114);
+        ctx.fillStyle = '#ad8655'; ctx.fillRect(21, 0, 11, 295); ctx.fillRect(560, 0, 11, 295);
+        ctx.fillStyle = '#795d43'; ctx.fillRect(0, 62, w, 15);
+        for (const x of [54, 548]) {
+          ctx.save(); ctx.translate(x, 81);
+          for (let leaf = 0; leaf < 9; leaf++) {
+            const angle = (leaf - 4) * .24, len = 58 + 12 * Math.cos(leaf * 2);
+            ctx.save(); ctx.rotate(angle); ctx.strokeStyle = '#547d4c'; ctx.lineWidth = 1.7;
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(8, len * .5, 4, len); ctx.stroke();
+            for (let y = 7; y < len; y += 7) {
+              ctx.fillStyle = leaf % 2 ? '#72a662' : '#89b86e'; const radius = 1 + (1 - y / len) * 7;
+              for (const side of [-1, 1]) {
+                ctx.beginPath(); ctx.ellipse(4 + side * radius * .8, y, radius, 2.5, side * .48, 0, Math.PI * 2); ctx.fill();
+              }
             }
+            ctx.restore();
           }
           ctx.restore();
         }
-        ctx.restore();
-      }
-    } else if (['Vovô', 'Avós', 'Bisa', 'BrunoPaula'].includes(member.name)) {
-      ctx.fillStyle = '#9ecac4'; ctx.fillRect(0, 254, w, 43);
-      ctx.strokeStyle = '#cfebce'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-      for (let i = 0; i < 15; i++) {
-        const x = (i * 89) % w, y = 258 + (i * 19) % 32;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 9 + i % 6 * 4, y); ctx.stroke();
+      } else if (['Vovô', 'Avós', 'Bisa', 'BrunoPaula', 'WaniaErasmo'].includes(member.name)) {
+        ctx.fillStyle = '#9ecac4'; ctx.fillRect(0, 254, w, 43);
+        ctx.strokeStyle = '#cfebce'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+        for (let i = 0; i < 15; i++) {
+          const x = (i * 89) % w, y = 258 + (i * 19) % 32;
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 9 + i % 6 * 4, y); ctx.stroke();
+        }
       }
     }
     ctx.fillStyle = '#62977555'; ctx.beginPath(); ctx.ellipse(300, 342, 76, 11, 0, 0, Math.PI * 2); ctx.fill();
@@ -204,7 +209,7 @@
       } else {
         window.DinoSound.stopGuitar?.();
       }
-      window.DinoSound.speak(member.albumNote || member.albumTitle || member.name, page);
+      window.DinoSound.speak(member.albumNote || member.albumTitle || member.name, member.clipId);
     }
   }
 

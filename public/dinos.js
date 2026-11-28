@@ -1,6 +1,8 @@
 /* Playable gouache dinosaurs for Dino do Sereno.
  * Exposes window.SerenoDinos with 4 distinct species, fixed y = 0 foot anchoring,
- * smooth stride & jump poses (idle, run, takeoff, air, landing), and instant Canvas fallback. */
+ * smooth run -> takeoff -> air -> landing -> settle transitions (60Hz & 120Hz safe),
+ * natural storybook portrait eye-blinks when t > 0, 100% frozen in Minimal Motion (t === 0),
+ * and instant Canvas fallback. */
 (() => {
   'use strict';
 
@@ -14,12 +16,20 @@
   const BY_ID = new Map(LIST.map(item => [item.id, item]));
   const DEFAULT_ID = 'mascote';
 
-  // Species whose WebP sprite assets exist in public/assets/dinos/.
   // All 4 playable gouache species finalized and active!
   const SPRITE_SPECIES = new Set(['mascote', 'triceratopo', 'estegossauro', 'diplodoco']);
 
   const PORTRAIT_SPEC = { w: 384, h: 384, ax: 192, ay: 348, ppu: 2.4 };
   const RUNNER_SPEC = { cell: 256, cols: 4, rows: 3, ax: 128, ay: 224, ppu: 1.6 };
+
+  // Calibrated eye geometry (in local portrait coordinates, origin at feet y = 0)
+  // and gouache eyelid palette sampled directly from each finalized *-portrait.webp.
+  const PORTRAIT_EYES = {
+    mascote:      { x: 19.6, y: -87.4, rx: 6.8, ry: 7.4, tilt: -0.08, top: '#86d6b9', bot: '#63c1a0', ink: '#2c4f45', phase: 0.4 },
+    triceratopo:  { x: 42.6, y: -59.8, rx: 5.8, ry: 6.2, tilt: -0.06, top: '#eea95f', bot: '#dc904a', ink: '#4c3326', phase: 1.5 },
+    estegossauro: { x: 53.4, y: -49.8, rx: 5.0, ry: 5.3, tilt: -0.06, top: '#9eb85b', bot: '#85a34b', ink: '#44432b', phase: 2.6 },
+    diplodoco:    { x: 55.2, y: -94.4, rx: 5.2, ry: 5.4, tilt: -0.05, top: '#a2bae4', bot: '#88a4d6', ink: '#3a4a68', phase: 3.3 }
+  };
 
   const localImages = new Map();
   const jumpTracker = new Map();
@@ -84,65 +94,156 @@
     return Promise.resolve();
   }
 
-  /* Resolve runner sprite frame index (0..11) from (id, t, jump, opts):
+  /* Natural periodic storybook eye-blink in [0, 1] when t > 0; strictly 0 when t === 0. */
+  function computeBlink(t, phase) {
+    if (!(t > 0)) return 0;
+    const period = 3.85;
+    const cycle = (t + phase) % period;
+    const dur = 0.17;
+    if (cycle < dur) {
+      return Math.sin((cycle / dur) * Math.PI);
+    }
+    // Gentle occasional happy double-blink every 3rd cycle
+    const cycleIdx = Math.floor((t + phase) / period);
+    if (cycleIdx % 3 === 1 && cycle >= 0.25 && cycle < 0.25 + dur) {
+      return Math.sin(((cycle - 0.25) / dur) * Math.PI);
+    }
+    return 0;
+  }
+
+  /* Soft gouache-matched eyelid blink clipped strictly inside the portrait eye oval. */
+  function drawPortraitBlink(ctx, key, blink) {
+    if (!(blink > 0.04)) return;
+    const e = PORTRAIT_EYES[key];
+    if (!e) return;
+
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.rotate(e.tilt);
+
+    // Clip to slightly generous eye aperture so eyelid covers the full sclera/outline cleanly
+    ctx.beginPath();
+    ctx.ellipse(0, 0, e.rx * 1.12, e.ry * 1.12, 0, 0, Math.PI * 2);
+    ctx.clip();
+
+    const lidBottom = -e.ry * 1.15 + blink * (e.ry * 2.55);
+    const grad = ctx.createLinearGradient(0, -e.ry, 0, e.ry);
+    grad.addColorStop(0, e.top);
+    grad.addColorStop(1, e.bot);
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(-e.rx * 1.35, -e.ry * 1.35);
+    ctx.lineTo(e.rx * 1.35, -e.ry * 1.35);
+    ctx.lineTo(e.rx * 1.35, lidBottom);
+    const smileArch = blink > 0.55 ? (blink - 0.55) * e.ry * 0.45 : -e.ry * 0.12;
+    ctx.quadraticCurveTo(0, lidBottom - smileArch, -e.rx * 1.35, lidBottom);
+    ctx.closePath();
+    ctx.fill();
+
+    // Soft hand-painted closed-eyelid lash line in species' exact ink color
+    ctx.strokeStyle = e.ink;
+    ctx.lineWidth = Math.max(1.3, e.rx * 0.28);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    const lashY = Math.min(e.ry * 0.18, lidBottom - 0.45);
+    const lashArch = blink > 0.62 ? (blink - 0.62) * e.ry * 1.15 : -e.ry * 0.10;
+    ctx.moveTo(-e.rx * 0.76, lashY);
+    ctx.quadraticCurveTo(0, lashY - lashArch, e.rx * 0.76, lashY);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  /* Resolve runner sprite frame index (0..11) + subtle anchored elasticity from (id, t, jump, opts):
    *   0     : idle (resting / Minimal Motion grounded)
    *   1..8  : 8-frame running stride with fixed y=0 foot contact
    *   9     : takeoff (rising from ground)
    *   10    : air (mid-air peak)
-   *   11    : landing (descending / brief cushioned touch-down)
+   *   11    : landing (descending approach + brief cushioned ground settle on y=0)
+   * Note: tracks wasAirborne (not just lastAir > 0.05) so both 60Hz and 120Hz ProMotion
+   * iPads reliably trigger the cushioned landing settle upon touching down!
    */
-  function pickRunnerFrame(id, t, jump, opts) {
+  function pickRunnerState(id, t, jump, opts) {
     if (opts && typeof opts.frame === 'number') {
-      return Math.max(0, Math.min(11, Math.floor(opts.frame)));
+      return { frame: Math.max(0, Math.min(11, Math.floor(opts.frame))), sx: 1, sy: 1 };
     }
     if (opts && typeof opts.pose === 'string') {
-      if (opts.pose === 'idle') return 0;
-      if (opts.pose === 'takeoff') return 9;
-      if (opts.pose === 'air') return 10;
-      if (opts.pose === 'landing') return 11;
+      if (opts.pose === 'idle') return { frame: 0, sx: 1, sy: 1 };
+      if (opts.pose === 'takeoff') return { frame: 9, sx: 1, sy: 1 };
+      if (opts.pose === 'air') return { frame: 10, sx: 1, sy: 1 };
+      if (opts.pose === 'landing') return { frame: 11, sx: 1, sy: 1 };
     }
 
     const air = Math.max(0, Math.min(1, Number(jump) || 0));
     const time = Math.max(0, Number(t) || 0);
     let tr = jumpTracker.get(id);
     if (!tr) {
-      tr = { lastAir: 0, falling: false, landUntil: 0, lastT: 0 };
+      tr = { lastAir: 0, wasAirborne: false, falling: false, landStart: -1, landUntil: 0, lastT: 0 };
       jumpTracker.set(id, tr);
     }
 
-    // Reset landing settle if time restarted
-    if (time < tr.lastT - 0.2) tr.landUntil = 0;
+    // Reset landing settle if a new run/time restarted
+    if (time < tr.lastT - 0.2) {
+      tr.landUntil = 0;
+      tr.landStart = -1;
+      tr.wasAirborne = false;
+    }
 
     if (air > 0.001) {
       const delta = air - tr.lastAir;
-      if (delta < -0.002) tr.falling = true;
-      else if (delta > 0.002) tr.falling = false;
+      if (delta < -0.0015) tr.falling = true;
+      else if (delta > 0.0015) tr.falling = false;
+      if (air > 0.01) tr.wasAirborne = true;
       tr.lastAir = air;
       tr.lastT = time;
-      if (air >= 0.56) return 10; // mid-air tuck
-      return tr.falling ? 11 : 9; // descending -> landing, rising -> takeoff
+
+      if (air >= 0.48) {
+        return { frame: 10, sx: 1, sy: 1 }; // mid-air tuck
+      }
+      if (!tr.falling) {
+        // Eager upward takeoff launch (subtle stretch only when motion is active)
+        const spring = time > 0 ? Math.sin((air / 0.48) * Math.PI) : 0;
+        return { frame: 9, sx: 1 - spring * 0.024, sy: 1 + spring * 0.034 };
+      }
+      // Descending approach right above the ground shadow -> feet extending to land
+      return { frame: 11, sx: 1, sy: 1 };
     }
 
-    // Just touched down from a jump -> brief cushioned landing frame on ground!
-    if (tr.lastAir > 0.05 && time > 0) {
-      tr.landUntil = time + 0.095;
+    // Just touched down from a jump -> brief cushioned landing settle strictly on y = 0!
+    const SETTLE_DUR = 0.125;
+    if (tr.wasAirborne && time > 0) {
+      tr.landStart = time;
+      tr.landUntil = time + SETTLE_DUR;
     }
+    tr.wasAirborne = false;
     tr.lastAir = 0;
     tr.falling = false;
     tr.lastT = time;
 
-    if (time === 0) return 0; // Minimal motion or static idle
-    if (time < tr.landUntil) return 11; // Cushioned landing contact on y=0
-    return 1 + (Math.floor(time * 11.2) % 8);
+    if (time === 0) {
+      return { frame: 0, sx: 1, sy: 1 }; // Minimal motion or static idle
+    }
+    if (time < tr.landUntil && tr.landStart >= 0) {
+      // Smooth anchored landing cushion (feet stay mathematically pinned to y = 0!)
+      const p = Math.max(0, Math.min(1, (time - tr.landStart) / SETTLE_DUR));
+      const cushion = Math.sin(p * Math.PI);
+      return {
+        frame: 11,
+        sx: 1 + cushion * 0.036,
+        sy: 1 - cushion * 0.048
+      };
+    }
+    return { frame: 1 + (Math.floor(time * 11.2) % 8), sx: 1, sy: 1 };
   }
 
   /* Instant fallback vector-gouache renderer (guarantees playable frame 1
-   * before WebP decodes and provides recognizable species silhouettes). */
+   * before WebP decodes and provides color-matched recognizable silhouettes). */
   const FALLBACK_PALETTES = {
-    mascote: { body: '#63d2b0', shade: '#3a9b86', accent: '#c993db', belly: '#dcf5ce', ink: '#25483f' },
-    triceratopo: { body: '#e08e55', shade: '#b56333', accent: '#f6d28b', belly: '#fae5bd', ink: '#4a3126' },
-    estegossauro: { body: '#8db55b', shade: '#5c823b', accent: '#e78758', belly: '#e9f0c2', ink: '#2f4527' },
-    diplodoco: { body: '#78a8dc', shade: '#4c79ad', accent: '#c9b3e8', belly: '#dfeffa', ink: '#2b3e59' }
+    mascote: { body: '#6ecba9', shade: '#469e87', accent: '#c6afd5', belly: '#e5efd6', ink: '#33594f' },
+    triceratopo: { body: '#e39952', shade: '#ba6c35', accent: '#f8ecd0', belly: '#f1e4c4', ink: '#4d3427' },
+    estegossauro: { body: '#88a74e', shade: '#617d38', accent: '#e3a241', belly: '#f0e4c2', ink: '#46452d' },
+    diplodoco: { body: '#8ca9dc', shade: '#6884ba', accent: '#f5e8bc', belly: '#f7e8be', ink: '#3b4b6b' }
   };
 
   function drawFallback(ctx, x, y, s, id, t, jump, isRunner) {
@@ -177,7 +278,6 @@
 
     // Species silhouette cues
     if (id === 'triceratopo') {
-      // Wide scalloped frill + 3 horns
       ctx.fillStyle = pal.accent;
       ctx.beginPath();
       ctx.ellipse(isRunner ? 0 : 8, -82, 34, 24, 0, 0, Math.PI * 2);
@@ -189,7 +289,6 @@
       ctx.fill();
       ctx.stroke();
     } else if (id === 'estegossauro') {
-      // Diamond dorsal plates
       ctx.fillStyle = pal.accent;
       for (const [px, py, r] of [[-18, -68, 12], [-4, -84, 15], [12, -78, 13]]) {
         ctx.beginPath();
@@ -202,7 +301,6 @@
       ctx.fill();
       ctx.stroke();
     } else if (id === 'diplodoco') {
-      // Graceful curved long neck (angled gently right in runner to keep center lane clear!)
       ctx.strokeStyle = pal.ink;
       ctx.lineWidth = 17;
       ctx.beginPath();
@@ -220,7 +318,6 @@
       ctx.fill();
       ctx.stroke();
     } else {
-      // Mascote head + 3 lilac crests
       ctx.fillStyle = pal.accent;
       for (const [cx, cy] of [[-10, -108], [2, -114], [13, -108]]) {
         ctx.beginPath(); ctx.arc(cx, cy, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -234,7 +331,7 @@
     ctx.restore();
   }
 
-  function drawPortrait(ctx, x, y, s = 1, id = DEFAULT_ID, t = 0) {
+  function drawPortrait(ctx, x, y, s = 1, id = DEFAULT_ID, t = 0, opts = null) {
     const key = normalizeId(id);
     const time = Math.max(0, Number(t) || 0);
     const path = SPRITE_SPECIES.has(key) ? `assets/dinos/${key}-portrait.webp` : null;
@@ -246,14 +343,21 @@
     }
 
     const { w, h, ax, ay, ppu } = PORTRAIT_SPEC;
-    const breath = time > 0 ? Math.sin(time * 2.5) : 0;
+    const breath = time > 0 ? Math.sin(time * 2.4) : 0;
+    const sway = time > 0 ? Math.sin(time * 1.15) * 0.012 : 0;
     const sx = 1 - breath * 0.011;
     const sy = 1 + breath * 0.016;
+    const eyeSpec = PORTRAIT_EYES[key];
+    const blink = (opts && typeof opts.blink === 'number')
+      ? Math.max(0, Math.min(1, opts.blink))
+      : computeBlink(time, eyeSpec ? eyeSpec.phase : 0);
 
     ctx.save();
     ctx.translate(x, y);
-    ctx.scale(s * sx, s * sy); // Feet stay mathematically anchored at (0, 0)!
+    ctx.rotate(sway); // Feet stay mathematically anchored at (0, 0)!
+    ctx.scale(s * sx, s * sy);
     ctx.drawImage(img, -ax / ppu, -ay / ppu, w / ppu, h / ppu);
+    if (blink > 0.04) drawPortraitBlink(ctx, key, blink);
     ctx.restore();
   }
 
@@ -267,14 +371,14 @@
       return;
     }
 
-    const frame = pickRunnerFrame(key, t, jump, opts);
+    const state = pickRunnerState(key, t, jump, opts);
     const { cell, cols, ax, ay, ppu } = RUNNER_SPEC;
-    const col = frame % cols;
-    const row = Math.floor(frame / cols);
+    const col = state.frame % cols;
+    const row = Math.floor(state.frame / cols);
 
     ctx.save();
     ctx.translate(x, y);
-    ctx.scale(s, s);
+    ctx.scale(s * state.sx, s * state.sy); // Feet stay mathematically anchored at (0, 0)!
     ctx.drawImage(
       img,
       col * cell, row * cell, cell, cell,
