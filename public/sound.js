@@ -18,7 +18,9 @@
 
   const GUITAR_ASSET = 'assets/audio/violao-do-mario.mp3';
   const STATIC_HOSTING = typeof window !== 'undefined' && typeof window.location === 'object' &&
-    (window.location.hostname.endsWith('.github.io') || window.location.protocol === 'file:');
+    (window.location.hostname.endsWith('.github.io') ||
+     window.location.protocol === 'file:' ||
+     /^\/Dino_do_Sereno(?:\/|$)/i.test(window.location.pathname || ''));
   const SFX_GAIN = 0.24;
   const GUITAR_GAIN = 0.42; // -21.4 LUFS MP3 -> gentle acoustic level unducked
   const VOICE_GAIN = 0.88;  // Keeps family narration clear above music and effects
