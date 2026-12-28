@@ -30,6 +30,25 @@
   const HAS_CAPYBARA_WEBP = true;
   const HAS_BIRD_WEBP = true;
 
+  // Enfeites pintados com o mesmo guache das árvores: [arquivo, x, y, largura, altura],
+  // em unidades do jogo e com o pé em (0, 0).
+  const PAINTED = {
+    ipeAmarelo: ['ipe-amarelo', -88, -184, 176, 188],
+    ipeRosa: ['ipe-rosa', -88, -184, 176, 188],
+    pinheiro: ['pinheiro', -64.5, -167.5, 129, 172],
+    casinha: ['casinha-natal', -66, -136, 132, 141],
+    arco: ['arco-estrela', -54, -122, 108, 126],
+    guirlanda: ['guirlanda', -42, -58, 84, 62],
+    girassol: ['girassol', -24, -80, 50, 84],
+    taboa: ['taboa', -28, -72, 62, 76],
+    coelhinho: ['coelhinho', -30, -52, 60, 56],
+    porteira: ['porteira', -64, -74, 82, 78],
+    estandarte: ['estandarte', -34, -120, 68, 124],
+    sombrinha: ['sombrinha', -31, -62, 62, 66],
+    gorro: ['gorro', -22, -34, 46, 40],
+    mourao: ['mourao', -8.4, -48, 16.84, 50.5]
+  };
+
   const EXTRA_ASSETS = [
     'assets/cenario/palmeira.webp',
     'assets/cenario/arvore-copa.webp',
@@ -37,7 +56,8 @@
     'assets/cenario/arbusto-flor.webp',
     'assets/cenario/flor.webp',
     ...(HAS_CAPYBARA_WEBP ? ['assets/cenario/capivara.webp'] : []),
-    ...(HAS_BIRD_WEBP ? ['assets/cenario/passaro.webp'] : [])
+    ...(HAS_BIRD_WEBP ? ['assets/cenario/passaro.webp'] : []),
+    ...Object.values(PAINTED).map(([file]) => 'assets/cenario/' + file + '.webp')
   ];
 
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -158,7 +178,9 @@
   // --- Theme override & runtime state (?tema=... or window.SerenoWorld.jumpTo(tema)) ---
   let themeOverride = null;
   let encounterMeters = []; // optional [{ at, side }] registered by game.js
-  let runtimeInfo = { distance: 0, minimal: false, paused: false, hasEncounter: false, activeEncounterZ: 0 };
+  let runtimeInfo = { distance: 0, minimal: false, paused: false, hasEncounter: false, activeEncounterZ: 0, rainbow: 0 };
+  let heroDino = null;       // espécie escolhida para correr; nunca aparece também como amigo na margem
+  const pokes = new Map();   // carinhos do jogador: id do bicho ou amigo -> instante do toque
 
   function readQueryTheme() {
     try {
@@ -173,7 +195,13 @@
   themeOverride = readQueryTheme();
 
   function reset() {
-    runtimeInfo = { distance: 0, minimal: false, paused: false, hasEncounter: false, activeEncounterZ: 0 };
+    runtimeInfo = { distance: 0, minimal: false, paused: false, hasEncounter: false, activeEncounterZ: 0, rainbow: 0 };
+    encounterMeters = [];
+    pokes.clear();
+  }
+
+  function setHero(player) {
+    heroDino = player && player.category === 'dinos' ? player.id : null;
   }
 
   function update(distance = 0, dt = 0, info = null) {
@@ -187,18 +215,135 @@
       minimal: Boolean(info && info.minimal),
       paused: false,
       hasEncounter: Boolean(info && info.hasEncounter),
-      activeEncounterZ: Number(info && info.activeEncounterZ) || 0
+      activeEncounterZ: Number(info && info.activeEncounterZ) || 0,
+      rainbow: clamp(Number(info && info.rainbow) || 0, 0, 1)
     };
     return runtimeInfo;
   }
 
   function setEncounterMeters(list) {
-    if (!Array.isArray(list)) { encounterMeters = []; return; }
-    encounterMeters = list.filter(x => x && typeof x.at === 'number');
+    const next = Array.isArray(list) ? list.filter(x => x && typeof x.at === 'number') : [];
+    // Quem acabou de passar continua contando até os enfeites perto dele saírem da tela
+    const here = runtimeInfo.distance;
+    const passed = encounterMeters.filter(e => e.at <= here && e.at > here - 45 && !next.some(n => n.at === e.at));
+    encounterMeters = passed.concat(next);
   }
 
   function depthAt(distance, at) {
     return 1 + (distance - at) / HORIZON_SPAN;
+  }
+
+  // Quanto de lago existe em cada metro do caminho (0 = campo, 1 = água encostando na margem direita).
+  // A água é desenhada por profundidade com esta mesma conta, então ela chega andando, como o resto do mundo.
+  function lakeAmountAt(at) {
+    const ov = themeOverride;
+    if (ov === 'lago') return 1;
+    if (ov === 'quintal' || ov === 'floresta') return 0;
+    const band = at < 60 ? 0 : bandWeight(at, PLACE_CYCLE, 134, 228, 22);
+    return ov === 'frio' ? Math.max(0.85, band) : band;
+  }
+
+  // Encontros da família: um a cada 44 m a partir de 38 m (par = direita, ímpar = esquerda, como no jogo).
+  const ENC_FIRST = 38, ENC_STEP = 44;
+  const gapAt = g => ENC_FIRST + ENC_STEP * (g + 0.5); // meio do intervalo entre dois encontros
+  const FRIENDS = ['triceratopo', 'diplodoco', 'estegossauro', 'mascote'];
+
+  function friendSpecies(n) {
+    const pool = FRIENDS.filter(id => id !== heroDino);
+    return pool[mod(n, pool.length)];
+  }
+
+  // 0 = vez da capivara, 1 = vez do pássaro, -1 = intervalo sem bicho do lago
+  function lakeTurn(g) {
+    if (themeOverride === 'lago' || themeOverride === 'frio') return g % 3 === 2 ? -1 : g % 3;
+    if (themeOverride === 'quintal' || themeOverride === 'floresta') return -1;
+    const inLap = mod(gapAt(g), PLACE_CYCLE);
+    if (inLap < 136 || inLap > 222) return -1;
+    return inLap - ENC_STEP < 136 ? 0 : 1;
+  }
+
+  // Marcos das festas: o anúncio no primeiro intervalo livre, a casinha ou a praça no seguinte.
+  function festivalTurn(g) {
+    if (lakeTurn(g) >= 0) return null;
+    if (themeOverride === 'natal' || themeOverride === 'carnaval') {
+      const names = themeOverride === 'natal' ? ['natalStar', 'natalHouse'] : ['carnavalGate', 'carnavalPlaza'];
+      return names[g % 3] || null;
+    }
+    if (themeOverride) return null;
+    const at = gapAt(g), base = Math.floor(at / FEST_CYCLE) * FEST_CYCLE;
+    for (const [from, to, first, second] of [
+      [base + 318, base + 442, 'natalStar', 'natalHouse'],
+      [base + 483, base + 607, 'carnavalGate', 'carnavalPlaza']
+    ]) {
+      if (at < from || at > to) continue;
+      const free = [];
+      for (let k = Math.max(0, Math.ceil((from - gapAt(0)) / ENC_STEP)); gapAt(k) <= to; k++) {
+        if (lakeTurn(k) < 0) free.push(k);
+      }
+      const turn = free.indexOf(g);
+      if (free.length === 1) return second;
+      return turn === 0 ? first : turn === 1 ? second : null;
+    }
+    return null;
+  }
+
+  function isFriendGap(g) {
+    if (g < 1 || lakeTurn(g) >= 0 || festivalTurn(g)) return false;
+    const st = getState(gapAt(g));
+    return st.natalMix < 0.35 && st.carnavalMix < 0.35;
+  }
+
+  // O que acontece no meio de cada intervalo: um bicho do lago, um marco de festa ou um dino amigo esperando.
+  // Nunca coincide com a chegada de alguém da família.
+  const gapMoments = new Map();
+  function gapMoment(g) {
+    if (!(g >= 0)) return null;
+    const key = (themeOverride || '') + ':' + g;
+    if (gapMoments.has(key)) return gapMoments.get(key);
+    const at = gapAt(g);
+    let moment = null;
+    const turn = lakeTurn(g);
+    const fest = turn < 0 ? festivalTurn(g) : null;
+    if (turn >= 0) {
+      const kind = turn === 0 ? 'capivara' : 'passaro';
+      moment = { at, side: 1, items: [{ id: kind + '-' + g, at, lane: 2.06, kind, scale: turn === 0 ? 0.98 : 0.94, meta: { moment: true, tap: turn === 0 ? [54, 76] : [44, 70] } }] };
+    } else if (fest === 'natalStar') {
+      moment = { at, side: -1, items: [{ id: 'natal-star-' + g, at, lane: -2.14, kind: fest, scale: 1, meta: { moment: true } }] };
+    } else if (fest === 'carnavalGate') {
+      moment = { at, side: -1, items: [{ id: 'carn-gate-' + g, at, lane: -1.92, kind: fest, scale: 1, meta: { moment: true } }] };
+    } else if (fest) {
+      const natal = fest === 'natalHouse';
+      moment = {
+        at, side: -1, items: [
+          { id: fest + '-' + g, at: at + (natal ? 1.6 : 0.2), lane: natal ? -2.86 : -2.02, kind: fest, scale: natal ? 1.12 : 1.06, meta: { moment: true } },
+          { id: 'amigo-' + g, at, lane: -1.98, kind: 'friend', scale: 0.84, meta: { moment: true, n: g, wears: natal ? 'gorro' : 'sombrinha', tap: [60, 116] } }
+        ]
+      };
+    } else if (isFriendGap(g)) {
+      let n = 0;
+      for (let k = 1; k < g; k++) if (isFriendGap(k)) n++;
+      const byLake = lakeAmountAt(at) > 0.04 || lakeAmountAt(at + 5) > 0.04 || lakeAmountAt(at - 5) > 0.04;
+      const side = byLake || n % 2 === 1 ? -1 : 1;
+      moment = { at, side, items: [{ id: 'amigo-' + g, at, lane: side * 2, kind: 'friend', scale: 0.88, meta: { moment: true, n, tap: [60, 116] } }] };
+    }
+    if (gapMoments.size > 400) gapMoments.clear();
+    gapMoments.set(key, moment);
+    return moment;
+  }
+
+  function momentNear(at) {
+    return gapMoment(Math.round((at - gapAt(0)) / ENC_STEP));
+  }
+
+  // A margem do lago acompanha a trilha e avança um pouco sobre a água onde alguém está parado.
+  function shoreLaneAt(at) {
+    const bank = (centre, half, reach) => reach * (1 - smoothstep(half * 0.4, half * 1.9, Math.abs(at - centre)));
+    let reach = 0;
+    const k = Math.round((at - ENC_FIRST) / ENC_STEP);
+    if (k >= 0 && k % 2 === 0) reach = bank(ENC_FIRST + k * ENC_STEP, 5, 0.9);
+    const moment = momentNear(at);
+    if (moment && moment.side > 0) reach = Math.max(reach, bank(moment.at, 5, 0.95));
+    return 1.67 + reach;
   }
 
   function getState(distance = 0) {
@@ -252,10 +397,7 @@
     if (nightMix > 0.005) palette = mixPalettes(palette, PAL_NIGHT, nightMix);
 
     // Lake opens gradually starting ~112m (water peeks through bushes first, reeds follow!)
-    const lakeAmt = ov === 'lago' ? 1
-      : ov === 'frio' ? Math.max(0.85, lagoW)
-      : ov === 'quintal' ? 0
-      : clamp(bandWeight(dist, PLACE_CYCLE, 134, 228, 22), 0, 1);
+    const lakeAmt = lakeAmountAt(dist);
 
     const shadowStretch = clamp(duskMix * 0.95 + nightMix * 0.35, 0, 1);
     const mistAmt = clamp(coolMix * (0.45 + 0.55 * lakeAmt), 0, 1);
@@ -296,15 +438,42 @@
   }
 
   // Helper: push tall trees slightly further outward if an encounter occupies the exact same meter & side
+  // Alguém da família nesta margem, de `before` metros antes até `after` metros depois de `at`?
+  // A agenda dos encontros é fixa (lados alternados), então o cenário já nasce com o lugar de cada um aberto.
+  // A lista registrada pelo jogo cobre quem foge da alternância.
+  function familyNear(at, side, before, after) {
+    const k = Math.round((at - ENC_FIRST) / ENC_STEP), gridAt = ENC_FIRST + ENC_STEP * k;
+    if (k >= 0 && (k % 2 === 0 ? 1 : -1) === side && at > gridAt - before && at < gridAt + after) return true;
+    return encounterMeters.some(enc => enc.side === side && at > enc.at - before && at < enc.at + after);
+  }
+
   function adjustLaneForEncounter(at, side, baseLane, isTall) {
-    if (!isTall || !encounterMeters.length) return baseLane;
-    for (const enc of encounterMeters) {
-      if (enc.side === side && Math.abs(enc.at - at) < 9) {
-        return side * Math.max(Math.abs(baseLane), 3.05);
-      }
+    if (!isTall) return baseLane;
+    if (familyNear(at, side, 9, 9)) return side * Math.max(Math.abs(baseLane), 3.05);
+    const moment = momentNear(at);
+    if (moment && moment.side === side && Math.abs(moment.at - at) < 9) {
+      return side * Math.max(Math.abs(baseLane), 3.3);
     }
     return baseLane;
   }
+
+  // Flores, moitas e taboas saem da frente de quem está na margem e de trás da cabeça de cada um.
+  function crowdsSomeone(at, side, lane) {
+    const reach = Math.abs(lane);
+    if (reach < 2.45 && familyNear(at, side, 7, 13)) return true;
+    const moment = momentNear(at);
+    return Boolean(moment && moment.side === side && reach < 2.9 && Math.abs(at - moment.at) < 5.5);
+  }
+
+  // A cerca abre passagem onde há um amigo ou um enfeite de festa
+  function fenceOpenAt(at, side) {
+    const moment = momentNear(at);
+    return Boolean(moment && moment.side === side && Math.abs(moment.at - at) < 5.5);
+  }
+
+  const TALL_KINDS = new Set(['tree', 'palm', 'pineTree', 'ipeTree', 'carnavalBanner']);
+  const FENCE_KINDS = new Set(['fencePost', 'yardGate']);
+  const LAKESIDE_KINDS = new Set(['reed', 'vitoria', 'capivara', 'passaro']);
 
   // --- Deterministic Continuous World Roadside Generator (zero treadmill!) ---
   // Generates all landmarks in the active meter window [distance - 24, distance + 62]
@@ -321,13 +490,26 @@
       if (at < minAt || at > maxAt) return;
       // On home splash screen (distance === 0), keep z > 0.78 foreground clean for hero & splash cast
       if (isHome && at < 15) return;
-      const tall = kind === 'tree' || kind === 'palm' || kind === 'pineTree' || kind === 'natalHouse' || kind === 'carnavalBanner';
+      // Nada de árvore, cerca ou flor plantada dentro da água
+      if (side > 0 && !LAKESIDE_KINDS.has(kind) && lakeAmountAt(at) > 0.12) return;
+      const tall = TALL_KINDS.has(kind);
+      if (!tall && !FENCE_KINDS.has(kind) && !(meta && meta.moment) && crowdsSomeone(at, side, lane)) return;
       const finalLane = adjustLaneForEncounter(at, side, lane, tall);
       list.push({ id, at, side, lane: finalLane, kind, scale, meta: meta || null });
     }
 
+    // Uma árvore em cada dez é um ipê florido; no frio entram os pinheiros
+    function treeKind(slot, cool, fallback) {
+      if (cool > 0.5) return 'pineTree';
+      return hash01(slot * 131 + 5) < 0.1 ? 'ipeTree' : fallback;
+    }
+
     // Generate deterministic slots every 7 meters along the road
     const STEP = 7;
+    function pushFence(id, at, side, hasRail) {
+      if (fenceOpenAt(at, side)) return;
+      pushProp(id, at, side, side * 1.94, 'fencePost', 0.92, { hasRail: hasRail && !fenceOpenAt(at + STEP, side), nextAt: at + STEP });
+    }
     const firstSlot = Math.max(1, Math.floor(minAt / STEP));
     const lastSlot = Math.ceil(maxAt / STEP);
 
@@ -343,19 +525,19 @@
       // === 1. QUINTAL (Wooden fence posts + open gate at ~21m + last posts past 38m Mamãe + yard flowers) ===
       if (st.places.quintal >= 0.45) {
         const atPost = baseAt;
-        const isGateSpot = (inLap >= 17 && inLap <= 23) || (themeOverride === 'quintal' && slot === 3);
+        const isGateSpot = ((inLap >= 17 && inLap <= 23) || (themeOverride === 'quintal' && slot === 3)) && !fenceOpenAt(atPost, -1);
         if (isGateSpot) {
           // Open rustic wooden yard gate on left margin (lane ±1.94 so Mamãe stands cleanly in front of the fence!)
           pushProp('gate-' + slot, atPost, -1, -1.94, 'yardGate', 0.96, { open: true });
-          pushProp('fpost-r-' + slot, atPost, 1, 1.94, 'fencePost', 0.92, { hasRail: true, nextAt: atPost + STEP });
+          pushFence('fpost-r-' + slot, atPost, 1, true);
           pushProp('bush-r-' + slot, atPost + 2.5, 1, 2.46, 'bush', 0.78);
         } else if (inLap <= 50 || themeOverride === 'quintal') {
           const isLastPost = inLap >= 43 && inLap <= 50 && themeOverride !== 'quintal';
-          pushProp('fpost-l-' + slot, atPost, -1, -1.94, 'fencePost', 0.92, { hasRail: !isLastPost, nextAt: atPost + STEP });
-          pushProp('fpost-r-' + slot, atPost, 1, 1.94, 'fencePost', 0.92, { hasRail: !isLastPost, nextAt: atPost + STEP });
+          pushFence('fpost-l-' + slot, atPost, -1, !isLastPost);
+          pushFence('fpost-r-' + slot, atPost, 1, !isLastPost);
           // Cozy backyard trees & flowers behind the wooden fence
           if (slot % 2 === 0) {
-            pushProp('ytree-l-' + slot, atPost + 1.5, -1, -(2.52 + rA * 0.5), rB > 0.4 ? 'tree' : 'palm', 0.88 + rA * 0.16);
+            pushProp('ytree-l-' + slot, atPost + 1.5, -1, -(2.52 + rA * 0.5), treeKind(slot, 0, rB > 0.4 ? 'tree' : 'palm'), 0.88 + rA * 0.16, { rosa: rC > 0.5 });
           } else {
             pushProp('yflw-l-' + slot, atPost + 2.2, -1, -2.18, rC > 0.5 ? 'flower' : 'bush', 0.72 + rB * 0.16);
           }
@@ -369,16 +551,19 @@
 
       // === 2. BEIRA DO LAGO (Reeds along right shoreline + lush left bank + capivara & passaro!) ===
       else if (st.places.lago >= 0.45 || st.lakeAmt >= 0.55) {
-        // Right side: shimmering water edge lined with reeds & occasional lakeside flower/bush
-        pushProp('reed-r-' + slot, baseAt + rA * 2.4, 1, 1.74 + rB * 0.22, 'reed', 0.78 + rC * 0.28, { swaySeed: slot });
+        // Right side: shimmering water edge lined with reeds, plus vitórias-régias floating further out
+        pushProp('reed-r-' + slot, baseAt + rA * 2.4, 1, 1.76 + rB * 0.22, 'reed', 0.70 + rC * 0.26, { swaySeed: slot });
         if (slot % 3 === 0) {
-          pushProp('reed2-r-' + slot, baseAt + 3.2, 1, 1.88 + rA * 0.25, 'reed', 0.66 + rB * 0.22, { swaySeed: slot + 9 });
+          pushProp('reed2-r-' + slot, baseAt + 3.2, 1, 1.92 + rA * 0.25, 'reed', 0.60 + rB * 0.2, { swaySeed: slot + 9 });
+        }
+        if (slot % 2 === 1 && lakeAmountAt(baseAt + 4.6) > 0.95) {
+          pushProp('vitoria-' + slot, baseAt + 4.6, 1, 2.5 + rA * 0.9, 'vitoria', 0.8 + rB * 0.3, { flower: rC > 0.35 });
         }
         // Left side: asymmetric open/shaded riverside canopy (trees, palms, ferns)
         const leftOpen = Math.sin(slot * 0.55 + lap * 1.7) > 0.35;
         if (!leftOpen) {
-          const leftKind = st.coolMix > 0.5 ? 'pineTree' : (rA > 0.42 ? 'palm' : 'tree');
-          pushProp('ltree-l-' + slot, baseAt + rB * 2.5, -1, -(2.32 + rC * 0.65), leftKind, 0.86 + rA * 0.22);
+          const leftKind = treeKind(slot, st.coolMix, rA > 0.42 ? 'palm' : 'tree');
+          pushProp('ltree-l-' + slot, baseAt + rB * 2.5, -1, -(2.32 + rC * 0.65), leftKind, 0.86 + rA * 0.22, { rosa: rB > 0.5 });
         }
         pushProp('lbank-l-' + slot, baseAt + 3.0, -1, -(1.88 + rA * 0.28), rB > 0.5 ? 'fern' : 'bush', 0.72 + rC * 0.18);
       }
@@ -391,10 +576,10 @@
 
         // Memorable golden flowering Ipê right after the last backyard fence posts ("Adiante aparece uma árvore diferente")
         if (inLap >= 54 && inLap < 62 && themeOverride !== 'floresta') {
-          pushProp('ipe-landmark-' + slot, baseAt + 1.2, -1, -2.28, 'ipeTree', 1.05);
+          pushProp('ipe-landmark-' + slot, baseAt + 1.2, -1, -2.28, 'ipeTree', 1.05, { rosa: lap % 2 === 1 });
         } else if (denseLeft) {
-          const kindL = st.coolMix > 0.5 ? 'pineTree' : (rA > 0.46 ? 'tree' : 'palm');
-          pushProp('ftree-l-' + slot, baseAt + rB * 2.5, -1, -(2.32 + rC * 0.75), kindL, 0.84 + rA * 0.26);
+          const kindL = treeKind(slot, st.coolMix, rA > 0.46 ? 'tree' : 'palm');
+          pushProp('ftree-l-' + slot, baseAt + rB * 2.5, -1, -(2.32 + rC * 0.75), kindL, 0.84 + rA * 0.26, { rosa: rB > 0.5 });
         }
         if (rC > 0.32) {
           const lowL = st.warmMix > 0.5 && rB > 0.55 ? 'sunflower' : (rB > 0.65 ? 'bush' : rB > 0.32 ? 'fern' : 'flower');
@@ -409,8 +594,8 @@
           }
         } else {
           if (denseRight) {
-            const kindR = st.coolMix > 0.5 ? 'pineTree' : (rB > 0.46 ? 'palm' : 'tree');
-            pushProp('ftree-r-' + slot, baseAt + rC * 2.6, 1, 2.34 + rA * 0.75, kindR, 0.84 + rB * 0.26);
+            const kindR = treeKind(slot + 500, st.coolMix, rB > 0.46 ? 'palm' : 'tree');
+            pushProp('ftree-r-' + slot, baseAt + rC * 2.6, 1, 2.34 + rA * 0.75, kindR, 0.84 + rB * 0.26, { rosa: rA > 0.5 });
           }
           if (rA > 0.34) {
             const lowR = st.warmMix > 0.5 && rC > 0.52 ? 'sunflower' : (rC > 0.62 ? 'bush' : rC > 0.30 ? 'fern' : 'flower');
@@ -423,56 +608,32 @@
       if (st.warmMix >= 0.55 && slot % 3 === 1) {
         const sSide = slot % 2 === 0 ? -1 : 1;
         if (!(sSide === 1 && st.lakeAmt > 0.5)) {
-          pushProp('sunflw-' + slot, baseAt + 1.4, sSide, sSide * 1.92, 'sunflower', 0.84 + rA * 0.16);
+          pushProp('sunflw-' + slot, baseAt + 1.4, sSide, sSide * 2.42, 'sunflower', 0.84 + rA * 0.16);
         }
         if (slot % 6 === 1) {
-          pushProp('critter-' + slot, baseAt + 4.2, -1, -2.18, 'shadeCritter', 0.78);
+          pushProp('critter-' + slot, baseAt + 4.2, -1, -1.98, 'shadeCritter', 0.92, { tap: [32, 52] });
         }
       }
 
-      // === 5. NATAL DECORATIONS (Star on porch -> garland fences -> warm house lights!) ===
+      // === 5. FESTAS: guirlandas ou estandartes ao longo do trecho, alternando os lados ===
       if (st.natalMix >= 0.5) {
-        const nPhase = themeOverride === 'natal' ? mod(baseAt, 84) : mod(baseAt - 330, 105);
-        if (nPhase >= 7 && nPhase < 15) {
-          // 1) Porch star announces the Christmas stretch!
-          pushProp('natal-star-' + slot, baseAt + 1, -1, -2.05, 'natalStar', 0.98);
-        } else if (nPhase >= 21 && nPhase < 56) {
-          // 2) Pine garlands with red bows along the fences!
-          const gSide = slot % 2 === 0 ? -1 : 1;
-          pushProp('natal-garland-' + slot, baseAt, gSide, gSide * 1.82, 'natalGarland', 0.94);
-        } else if (nPhase >= 56 && nPhase < 70) {
-          // 3) Cozy house with warm steady fairy lights!
-          pushProp('natal-house-' + slot, baseAt + 1, -1, -2.42, 'natalHouse', 1.04);
-        }
+        const gSide = slot % 2 === 0 ? -1 : 1;
+        pushProp('natal-garland-' + slot, baseAt, gSide, gSide * 1.86, 'natalGarland', 0.94);
       }
-
-      // === 6. CARNAVAL DECORATIONS (Ribbons on gate -> bloquinho banners -> dancer & plaza confetti!) ===
       if (st.carnavalMix >= 0.5) {
-        const cPhase = themeOverride === 'carnaval' ? mod(baseAt, 84) : mod(baseAt - 495, 105);
-        if (cPhase >= 7 && cPhase < 15) {
-          // 1) Colorful fluttering ribbons on the garden gate!
-          pushProp('carn-gate-' + slot, baseAt + 1, -1, -1.86, 'carnavalGate', 0.98);
-        } else if (cPhase >= 21 && cPhase < 49) {
-          // 2) Bloquinho banners & streamers along the square!
-          const bSide = slot % 2 === 0 ? 1 : -1;
-          pushProp('carn-banner-' + slot, baseAt, bSide, bSide * 2.02, 'carnavalBanner', 0.96);
-        } else if (cPhase >= 49 && cPhase < 64) {
-          // 3) Sidewalk dancer & plaza-concentrated confetti!
-          pushProp('carn-plaza-' + slot, baseAt + 1, -1, -2.18, 'carnavalPlaza', 1.02);
-        }
+        const bSide = slot % 2 === 0 ? 1 : -1;
+        pushProp('carn-banner-' + slot, baseAt, bSide, bSide * 2.06, 'carnavalBanner', 0.96, { swaySeed: slot });
       }
     }
 
-    // === 7. BRIEF ANIMAL MOMENTS AT THE LAKE (placed strictly in quiet intervals between 38+44k family encounters!) ===
-    // Encounters occur at 38, 82, 126, 170, 214, 258...
-    // Capivara at lap*240 + 150 (24m after 126, 20m before 170!) and Pássaro at lap*240 + 192 (22m after 170, 22m before 214!)
-    const lapMin = Math.max(0, Math.floor((minAt - 20) / PLACE_CYCLE));
-    const lapMax = Math.floor((maxAt + 20) / PLACE_CYCLE);
-    for (let lap = lapMin; lap <= lapMax; lap++) {
-      const capAt = themeOverride === 'lago' && lap === 0 ? 24 : (lap * PLACE_CYCLE + 150);
-      const birdAt = themeOverride === 'lago' && lap === 0 ? 58 : (lap * PLACE_CYCLE + 192);
-      pushProp('capivara-' + lap, capAt, 1, 2.06, 'capivara', 0.98, { kind: 'capivara' });
-      pushProp('passaro-' + lap, birdAt, 1, 2.12, 'passaro', 0.94, { kind: 'passaro' });
+    // === 6. MOMENTOS DOS INTERVALOS: capivara, pássaro, marcos das festas e dinos amigos ===
+    const gapFirst = Math.max(0, Math.floor((minAt - gapAt(0)) / ENC_STEP));
+    for (let g = gapFirst; gapAt(g) <= maxAt + 4; g++) {
+      const moment = gapMoment(g);
+      if (!moment) continue;
+      for (const item of moment.items) {
+        pushProp(item.id, item.at, moment.side, item.lane, item.kind, item.scale, item.meta);
+      }
     }
 
     // Sort strictly far -> near by depth z (higher `at` is further away!)
@@ -484,6 +645,22 @@
   function getImg(path) {
     if (!HOST.SerenoAssets || typeof HOST.SerenoAssets.get !== 'function') return null;
     return HOST.SerenoAssets.get(path);
+  }
+
+  // Desenha um enfeite pintado; devolve false enquanto a imagem não chegou (vale o desenho simples).
+  function stamp(c, key) {
+    const [file, x, y, width, height] = PAINTED[key];
+    const img = getImg('assets/cenario/' + file + '.webp');
+    if (!img) return false;
+    c.drawImage(img, x, y, width, height);
+    return true;
+  }
+
+  // Dois pulinhos de alegria depois de um carinho (0 quando ninguém tocou)
+  function pokeHop(id, time) {
+    const since = time - (pokes.has(id) ? pokes.get(id) : Infinity);
+    if (!(since >= 0 && since < 1.1)) return 0;
+    return Math.abs(Math.sin(since / 1.1 * TAU)) * (1 - since * 0.35);
   }
 
   function ellipse(c, x, y, rx, ry, fill, angle = 0) {
@@ -533,6 +710,106 @@
     poly(c, g, v);
   }
 
+  // Lua crescente recortada só com dois arcos, sem disco escuro por cima do céu.
+  function drawMoon(c, x, y, r, alpha) {
+    c.save();
+    c.globalAlpha = alpha;
+    const glow = c.createRadialGradient(x, y, r * 0.5, x, y, r * 3.2);
+    glow.addColorStop(0, 'rgba(232, 244, 255, 0.42)');
+    glow.addColorStop(1, 'rgba(232, 244, 255, 0)');
+    c.fillStyle = glow;
+    c.beginPath(); c.arc(x, y, r * 3.2, 0, TAU); c.fill();
+    const ox = r * 0.42, oy = -r * 0.16, inner = r * 0.84;
+    const d = Math.hypot(ox, oy), axis = Math.atan2(oy, ox);
+    const a = (r * r - inner * inner + d * d) / (2 * d);
+    const outerTurn = Math.acos(a / r), innerTurn = Math.acos((a - d) / inner);
+    c.fillStyle = '#fff8dc';
+    c.beginPath();
+    c.arc(x, y, r, axis + outerTurn, axis - outerTurn + TAU, false);
+    c.arc(x + ox, y + oy, inner, axis - innerTurn, axis + innerTurn - TAU, true);
+    c.closePath();
+    c.fill();
+    c.restore();
+  }
+
+  // Arco-íris das conquistas: nasce atrás das montanhas e some devagar.
+  function drawRainbow(c, w, h, alpha) {
+    const radius = Math.min(w * 0.47, h * 0.265), band = radius * 0.042;
+    const cx = w * 0.5, cy = h * 0.315;
+    c.save();
+    c.lineWidth = band * 1.12;
+    c.globalAlpha = alpha * 0.62;
+    ['#f28b82', '#fbb874', '#fdeb8a', '#9fdc9a', '#8fc8f2', '#a6a3ee', '#d9a6e6'].forEach((color, i) => {
+      c.strokeStyle = color;
+      c.beginPath(); c.arc(cx, cy, radius - i * band, Math.PI, TAU); c.stroke();
+    });
+    c.restore();
+  }
+
+  // Lago em perspectiva: a margem é uma linha do mundo, amostrada em metros fixos.
+  function drawLake(c, w, h, distance, time, minimal, project, pal) {
+    const STEP = 0.75, edge = w * 1.06;
+    const shore = [];
+    let wet = false;
+    const sample = at => {
+      const z = depthAt(distance, at);
+      const amount = lakeAmountAt(at);
+      const p = project(w, h, z, shoreLaneAt(at));
+      if (amount > 0.02) wet = true;
+      shore.push([lerp(edge, p.x, amount), p.y, p.scale]);
+    };
+    sample(distance + 61.8);
+    for (let k = Math.floor((distance + 61) / STEP); k * STEP > distance - 22 && k >= 0; k--) sample(k * STEP);
+    if (!wet || shore.length < 2) return;
+
+    const last = shore[shore.length - 1];
+    const band = (from, to, fill, alpha) => {
+      c.globalAlpha = alpha;
+      c.fillStyle = fill;
+      c.beginPath();
+      shore.forEach(([x, y, s], i) => { if (i) c.lineTo(x + from * s, y); else c.moveTo(x + from * s, y); });
+      if (to === null) {
+        c.lineTo(Math.max(edge, last[0]), last[1]);
+        c.lineTo(edge, shore[0][1]);
+      } else {
+        for (let i = shore.length - 1; i >= 0; i--) c.lineTo(shore[i][0] + to * shore[i][2], shore[i][1]);
+      }
+      c.closePath();
+      c.fill();
+    };
+    c.save();
+    band(-15, 3, pal.bermInner, 0.5);
+    const water = c.createLinearGradient(w * 0.58, h * 0.29, w, h * 0.88);
+    water.addColorStop(0, pal.waterTop);
+    water.addColorStop(1, pal.waterBot);
+    band(0, null, water, 1);
+    band(1, 5, pal.waterHi, 0.62);
+    band(11, 13, pal.waterHi, 0.24);
+
+    // Brilhos da água presos ao mundo; só o balanço é animado
+    c.strokeStyle = pal.waterHi;
+    c.lineCap = 'round';
+    for (let k = Math.max(0, Math.ceil((distance - 12) / 2.6)); k * 2.6 < distance + 57; k++) {
+      const at = k * 2.6;
+      if (lakeAmountAt(at) < 0.8) continue;
+      const z = depthAt(distance, at);
+      for (let j = 0; j < 2; j++) {
+        const r = hash01(k * 13 + j * 7 + 2);
+        const p = project(w, h, z, shoreLaneAt(at) + 0.4 + j * 1.2 + r);
+        const len = (16 + r * 26) * p.scale;
+        if (p.x - len > w) continue;
+        const sway = minimal ? 0 : Math.sin(time * 1.1 + k * 1.7 + j) * 5 * p.scale;
+        c.globalAlpha = (0.22 + 0.24 * r) * clamp(z / 0.14, 0, 1);
+        c.lineWidth = Math.max(1, 2.3 * p.scale);
+        c.beginPath();
+        c.moveTo(p.x - len / 2 + sway, p.y);
+        c.lineTo(p.x + len / 2 + sway, p.y);
+        c.stroke();
+      }
+    }
+    c.restore();
+  }
+
   function drawBackdrop(c, w, h, distance, time, minimal, project) {
     const st = getState(distance);
     const pal = st.palette;
@@ -573,22 +850,8 @@
       ellipse(c, sx - sr * 0.12, sy - sr * 0.12, sr * 0.72, sr * 0.72, '#fffbe0');
       c.restore();
     }
-    if (pal.moonAlpha > 0.05) {
-      const mx = w * 0.26, my = h * 0.135, mr = m * 0.048;
-      c.save();
-      c.globalAlpha = pal.moonAlpha;
-      const mg = c.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 3.2);
-      mg.addColorStop(0, 'rgba(232, 244, 255, 0.42)');
-      mg.addColorStop(1, 'rgba(232, 244, 255, 0)');
-      c.fillStyle = mg;
-      c.beginPath(); c.arc(mx, my, mr * 3.2, 0, TAU); c.fill();
-      // Soft crescent moon drawn cleanly via arc
-      c.fillStyle = '#fff8dc';
-      c.beginPath(); c.arc(mx, my, mr, 0, TAU); c.fill();
-      c.fillStyle = pal.skyTop;
-      c.beginPath(); c.arc(mx + mr * 0.42, my - mr * 0.16, mr * 0.84, 0, TAU); c.fill();
-      c.restore();
-    }
+    if (pal.moonAlpha > 0.05) drawMoon(c, w * 0.385, h * 0.115, m * 0.046, pal.moonAlpha);
+    if (runtimeInfo.rainbow > 0.01) drawRainbow(c, w, h, runtimeInfo.rainbow * (1 - 0.4 * pal.moonAlpha));
 
     // Calm sky clouds
     drawCloud(c, w * 0.20, h * 0.120, m * 0.28, pal);
@@ -635,72 +898,37 @@
     c.lineTo(w, h); c.lineTo(0, h); c.closePath();
     c.fill();
 
-    // 5. Shimmering lake water expanding naturally along the right bank as lakeAmt rises (0 -> 1)!
-    //    Always shows the gentle distant valley stream; expands smoothly into the full Beira do Lago!
-    const lake = st.lakeAmt;
+    // 5. Riacho distante que desce da cachoeira e, onde existe, o lago em perspectiva por cima dele
     c.save();
-    const wGrad = c.createLinearGradient(w * 0.58, h * 0.29, w, h * 0.88);
+    const wGrad = c.createLinearGradient(w * 0.58, h * 0.27, w, h * 0.36);
     wGrad.addColorStop(0, pal.waterTop);
     wGrad.addColorStop(1, pal.waterBot);
     c.fillStyle = wGrad;
-    if (lake > 0.04) {
-      // Full lakeside water opening smoothly along right margin (lane ~ 1.72..5.0)
-      c.globalAlpha = clamp(lake * 1.15, 0, 1);
-      c.beginPath();
-      const topY = h * lerp(0.34, 0.302, lake);
-      const nearY = h * lerp(0.44, 1.02, lake);
-      c.moveTo(w * 1.02, topY);
-      const steps = 16;
-      for (let i = 0; i <= steps; i++) {
-        const z = lerp(0.06, lerp(0.45, 1.32, lake), i / steps);
-        const p = project(w, h, z, lerp(2.65, 1.66, lake));
-        c.lineTo(p.x, p.y);
-      }
-      c.lineTo(w * 1.02, nearY);
-      c.closePath();
-      c.fill();
-
-      // Gentle water shimmer lines (frozen when minimal === true)
-      c.strokeStyle = pal.waterHi;
-      c.lineCap = 'round';
-      const rippleShift = minimal ? 0 : Math.sin(time * 1.1) * 4;
-      for (let i = 0; i < 12; i++) {
-        const rz = 0.16 + (i / 12) * 0.92 * lake;
-        const rp = project(w, h, rz, 2.25 + (i % 3) * 0.55);
-        if (rp.x > w + 30) continue;
-        c.globalAlpha = lake * (0.28 + 0.16 * (i % 2));
-        c.lineWidth = Math.max(1.2, 2.2 * rp.scale);
-        const rw = (16 + (i % 4) * 9) * rp.scale;
-        c.beginPath();
-        c.moveTo(rp.x - rw * 0.5 + rippleShift * (i % 2 ? 1 : -0.7), rp.y);
-        c.lineTo(rp.x + rw * 0.5 + rippleShift * (i % 2 ? 1 : -0.7), rp.y);
-        c.stroke();
-      }
-    } else {
-      // Gentle distant valley stream feeding down from the waterfall
-      c.beginPath();
-      c.moveTo(w * .68, h * .273);
-      c.bezierCurveTo(w * .66, h * .283, w * .80, h * .286, w * .75, h * .296);
-      c.bezierCurveTo(w * .72, h * .304, w * .87, h * .302, w * 1.02, h * .330);
-      c.lineTo(w * 1.02, h * .350);
-      c.bezierCurveTo(w * .94, h * .322, w * .74, h * .318, w * .728, h * .303);
-      c.bezierCurveTo(w * .716, h * .296, w * .755, h * .293, w * .735, h * .288);
-      c.quadraticCurveTo(w * .64, h * .284, w * .68, h * .273);
-      c.fill();
-    }
+    c.beginPath();
+    c.moveTo(w * .68, h * .273);
+    c.bezierCurveTo(w * .66, h * .283, w * .80, h * .286, w * .75, h * .296);
+    c.bezierCurveTo(w * .72, h * .304, w * .87, h * .302, w * 1.02, h * .330);
+    c.lineTo(w * 1.02, h * .350);
+    c.bezierCurveTo(w * .94, h * .322, w * .74, h * .318, w * .728, h * .303);
+    c.bezierCurveTo(w * .716, h * .296, w * .755, h * .293, w * .735, h * .288);
+    c.quadraticCurveTo(w * .64, h * .284, w * .68, h * .273);
+    c.fill();
     c.restore();
+    drawLake(c, w, h, distance, time, minimal, project, pal);
 
     // 6. Soft distant mist hovering over the lake in cool/frio stretches (strictly away from 3 lanes!)
     if (st.mistAmt > 0.04) {
-      c.save();
       const drift = minimal ? 0 : Math.sin(time * 0.35) * w * 0.014;
-      const mx = w * 0.84 + drift, my = h * 0.38;
-      const mg = c.createRadialGradient(mx, my, m * 0.02, mx, my, m * 0.28);
-      mg.addColorStop(0, 'rgba(235, 246, 245, ' + (st.mistAmt * 0.42).toFixed(3) + ')');
-      mg.addColorStop(0.6, 'rgba(224, 240, 242, ' + (st.mistAmt * 0.18).toFixed(3) + ')');
-      mg.addColorStop(1, 'rgba(224, 240, 242, 0)');
-      c.fillStyle = mg;
-      c.beginPath(); c.ellipse(mx, my, m * 0.30, m * 0.11, 0, 0, TAU); c.fill();
+      const rx = Math.max(m * 0.34, w * 0.24), ry = m * 0.10;
+      c.save();
+      c.translate(w * 0.84 + drift, h * 0.365);
+      c.scale(rx, ry);
+      const mist = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+      mist.addColorStop(0, 'rgba(235, 246, 245, ' + (st.mistAmt * 0.44).toFixed(3) + ')');
+      mist.addColorStop(0.5, 'rgba(230, 243, 244, ' + (st.mistAmt * 0.22).toFixed(3) + ')');
+      mist.addColorStop(1, 'rgba(226, 241, 243, 0)');
+      c.fillStyle = mist;
+      c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill();
       c.restore();
     }
 
@@ -764,6 +992,7 @@
     c.save();
     c.translate(p.x, p.y);
     c.scale(s, s);
+    if (stamp(c, 'mourao')) { c.restore(); return; }
     c.fillStyle = '#9e6b40'; c.strokeStyle = '#4e3322'; c.lineWidth = 2.4;
     c.beginPath(); c.roundRect(-6, -46, 12, 46, 3); c.fill(); c.stroke();
     c.fillStyle = '#c89563';
@@ -775,30 +1004,28 @@
     c.save();
     c.translate(x, y);
     c.scale(s, s);
-    // Main rustic gate post + half-open wooden gate leaf swinging welcomingly outward!
-    c.fillStyle = '#9e6b40'; c.strokeStyle = '#4e3322'; c.lineWidth = 2.6;
-    c.beginPath(); c.roundRect(-9, -62, 16, 62, 4); c.fill(); c.stroke();
-    c.fillStyle = '#cc9966'; c.beginPath(); c.roundRect(-12, -66, 22, 8, 3); c.fill(); c.stroke();
-    // Open slatted wooden gate leaf angled left
-    c.save();
-    c.translate(-8, -4);
-    c.fillStyle = '#b98452'; c.strokeStyle = '#4e3322'; c.lineWidth = 2.2;
-    c.beginPath(); c.roundRect(-48, -44, 46, 7, 2); c.fill(); c.stroke();
-    c.beginPath(); c.roundRect(-48, -18, 46, 7, 2); c.fill(); c.stroke();
-    for (const px of [-44, -32, -20]) {
-      c.beginPath(); c.roundRect(px, -50, 7, 46, 2); c.fill(); c.stroke();
+    if (!stamp(c, 'porteira')) {
+      // Main rustic gate post + half-open wooden gate leaf swinging welcomingly outward!
+      c.fillStyle = '#9e6b40'; c.strokeStyle = '#4e3322'; c.lineWidth = 2.6;
+      c.beginPath(); c.roundRect(-9, -62, 16, 62, 4); c.fill(); c.stroke();
+      c.fillStyle = '#cc9966'; c.beginPath(); c.roundRect(-12, -66, 22, 8, 3); c.fill(); c.stroke();
+      c.fillStyle = '#b98452'; c.lineWidth = 2.2;
+      for (const y0 of [-48, -22]) { c.beginPath(); c.roundRect(-56, y0, 46, 7, 2); c.fill(); c.stroke(); }
+      for (const px of [-52, -40, -28]) { c.beginPath(); c.roundRect(px, -54, 7, 46, 2); c.fill(); c.stroke(); }
     }
-    // Optional Carnaval ribbons fluttering gently on the gate!
+    // Fitas de Carnaval balançando na porteira
     if (withRibbons) {
-      const cols = ['#f26a6b', '#fbd55c', '#57c29f', '#66a8e8', '#d97cc4'];
-      for (let i = 0; i < 5; i++) {
-        const rx = -46 + i * 11;
-        const sway = minimal ? 0 : Math.sin(time * 3.1 + i * 0.9) * 5;
-        c.strokeStyle = cols[i]; c.lineWidth = 3.2; c.lineCap = 'round';
-        c.beginPath(); c.moveTo(rx, -46); c.quadraticCurveTo(rx + sway * 0.5, -24, rx + sway, -4); c.stroke();
-      }
+      ['#f26a6b', '#fbd55c', '#57c29f', '#66a8e8', '#d97cc4'].forEach((color, i) => {
+        const rx = -52 + i * 10.5;
+        const sway = minimal ? 2 : Math.sin(time * 2.6 + i * 0.9) * 5;
+        c.lineCap = 'round';
+        for (const [tone, width] of [['rgba(70, 38, 52, 0.55)', 5], [color, 3.4]]) {
+          c.strokeStyle = tone; c.lineWidth = width;
+          c.beginPath(); c.moveTo(rx, -49); c.quadraticCurveTo(rx - sway * 0.6, -30, rx + sway, -10); c.stroke();
+        }
+        ellipse(c, rx, -49, 3.4, 3, color);
+      });
     }
-    c.restore();
     c.restore();
   }
 
@@ -808,6 +1035,7 @@
     c.scale(s, s);
     const sway = minimal ? 0 : Math.sin(time * 1.6 + seed) * 0.045;
     c.rotate(sway);
+    if (stamp(c, 'taboa')) { c.restore(); return; }
     const blades = [[-14, -46, -24], [-6, -58, -10], [3, -62, 6], [12, -52, 20], [19, -40, 28]];
     for (let i = 0; i < blades.length; i++) {
       const [bx, by, tx] = blades[i];
@@ -823,13 +1051,12 @@
     c.restore();
   }
 
-  function drawCapybara(c, x, y, s, z, time, minimal) {
+  function drawCapybara(c, x, y, s, z, time, minimal, hop = 0) {
     // Brief gentle animal action: calmly lifts its head as Sereno approaches!
     const img = HAS_CAPYBARA_WEBP ? getImg('assets/cenario/capivara.webp') : null;
-    const quiet = !(runtimeInfo.hasEncounter && runtimeInfo.activeEncounterZ > 0.35 && runtimeInfo.activeEncounterZ < 1.12);
-    const lookUp = minimal ? 0.25 : (quiet ? smoothstep(0.28, 0.62, z) * (1 - smoothstep(0.92, 1.15, z) * 0.4) : 0.15);
+    const lookUp = minimal ? 0.25 : smoothstep(0.28, 0.62, z) * (1 - smoothstep(0.92, 1.15, z) * 0.4);
     c.save();
-    c.translate(x, y);
+    c.translate(x, y - hop * 12 * s);
     c.scale(s, s);
     if (img) {
       // Gentle head-lift tilt on approved gouache capybara sprite (320x256, feet anchored at 0.955 -> y = 0!)
@@ -856,51 +1083,116 @@
     c.restore();
   }
 
-  function drawLakeBird(c, x, y, s, z, time, minimal) {
-    // Brief graceful story: perched on a lakeside branch -> lifts off in soft arc -> lands near water!
+  // Bem-te-vi pousado num mourão: quando o jogador chega perto, vira para o lago, sobe e vai embora voando.
+  // O voo depende só da profundidade, então congela na pausa e nunca salta de lugar.
+  function drawLakeBird(c, w, h, item, z, time, minimal, project) {
     const img = HAS_BIRD_WEBP ? getImg('assets/cenario/passaro.webp') : null;
-    const quiet = !(runtimeInfo.hasEncounter && runtimeInfo.activeEncounterZ > 0.35 && runtimeInfo.activeEncounterZ < 1.12);
-    const flight = (minimal || !quiet) ? 0 : smoothstep(0.32, 0.74, z);
-    const arcY = Math.sin(flight * Math.PI) * 38;
-    const shiftX = flight * 26;
-    const flap = (!minimal && flight > 0.05 && flight < 0.95) ? Math.sin(time * 16) * 0.22 : 0;
-
+    const base = project(w, h, z, item.lane);
+    const s = base.scale * item.scale;
     c.save();
-    c.translate(x, y);
+    c.translate(base.x, base.y);
     c.scale(s, s);
-    // Rustic lakeside perch branch rooted at (0, 0)
-    c.strokeStyle = '#6c4930'; c.lineWidth = 4.5; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(-18, 0); c.quadraticCurveTo(-14, -22, -2, -32); c.lineTo(14, -36); c.stroke();
+    c.scale(0.86, 0.74);
+    if (!stamp(c, 'mourao')) {
+      c.fillStyle = '#9e6b40'; c.strokeStyle = '#4e3322'; c.lineWidth = 2.4;
+      c.beginPath(); c.roundRect(-6, -46, 12, 46, 3); c.fill(); c.stroke();
+    }
+    c.restore();
 
-    // Bird traveling cleanly from branch (-2, -34) to water's edge (+24, -4)
-    const bx = -2 + shiftX;
-    const by = lerp(-34, -4, flight) - arcY;
+    const flight = minimal ? 0 : smoothstep(0.50, 0.80, z);
+    const gone = smoothstep(0.82, 1, flight);
+    if (gone >= 1) return;
+    const air = project(w, h, Math.max(0.04, z - flight * 0.44), item.lane + flight * 1.15);
+    const size = air.scale * item.scale * (1 + 0.35 * flight);
+    const flap = flight > 0.03 ? Math.sin(time * 15) : 0;
+    const lift = 34 + flight * 74 + Math.sin(flight * Math.PI) * 22 + (minimal ? 0 : pokeHop(item.id, time) * 14);
+    const turn = 1 - 2 * smoothstep(0.02, 0.12, flight); // o desenho olha para a esquerda; no voo olha para o lago
     c.save();
-    c.translate(bx, by);
-    c.rotate(flap * 0.35 + (flight > 0.05 && flight < 0.95 ? -0.14 : 0));
+    c.globalAlpha *= 1 - gone;
+    c.translate(air.x - 2 * size, air.y - lift * size);
+    c.scale(size * turn, size * (1 + flap * 0.11));
+    c.rotate((flight > 0.03 ? -0.16 : 0) + flap * 0.05);
     if (img) {
-      // 256x256 square sprite with feet anchored at 0.94 -> 54 * 0.94 = 50.8
       c.drawImage(img, -27, -51, 54, 54);
     } else {
-      // Cheerful warm gouache bem-te-vi fallback
       c.fillStyle = '#f2c94c'; c.strokeStyle = '#4a3625'; c.lineWidth = 1.9;
       c.beginPath(); c.ellipse(0, -14, 14, 10, -0.15, 0, TAU); c.fill(); c.stroke();
-      c.fillStyle = '#6e523a';
-      c.beginPath(); c.ellipse(2, -17, 13, 6.5, -0.22 + flap, 0, TAU); c.fill(); c.stroke();
       ellipse(c, -10, -23, 8, 7.5, '#59412e');
-      c.fillStyle = '#fff9e6'; c.fillRect(-17, -25, 13, 3);
-      ellipse(c, -13, -24, 1.7, 1.7, '#1f1916');
       poly(c, '#3d3028', [[-17, -23], [-24, -21], [-17, -19]]);
     }
     c.restore();
+  }
+
+  // Onde cada amigo usa o gorro de Natal e segura a sombrinha de frevo: [x, y, giro, tamanho]
+  const WEARING = {
+    gorro: { mascote: [4, -106, -0.1, 1.05], triceratopo: [29, -99, 0.1, 0.92], estegossauro: [52, -58, 0.14, 0.62], diplodoco: [54, -104, 0.1, 0.66] },
+    sombrinha: { mascote: [38, -56, 0.52, 1], triceratopo: [-68, -30, -0.28, 0.95], estegossauro: [-66, -31, -0.28, 0.95], diplodoco: [-61, -75, -0.2, 0.9] }
+  };
+
+  // Dino amigo na beira da trilha: dá pulinhos quando o jogador chega e brinca se receber um toque.
+  function drawFriend(c, x, y, s, item, z, time, minimal) {
+    const dinos = HOST.SerenoDinos;
+    if (!dinos || typeof dinos.drawPortrait !== 'function') return;
+    const species = friendSpecies(item.meta.n);
+    const t = minimal ? 0 : time;
+    const awake = minimal ? 0 : smoothstep(0.26, 0.40, z);
+    const beat = Math.abs(Math.sin(t * 4.4 + item.meta.n));
+    const hop = beat * 11 * awake + pokeHop(item.id, t) * 20;
+    const squash = (1 - beat) * awake * 0.045;
+    c.save();
+    c.translate(x, y - hop * s);
+    // Os retratos olham para a direita; na margem direita o amigo se vira para a trilha
+    c.scale((item.side > 0 ? -1 : 1) * s * (1 + squash), s * (1 - squash));
+    dinos.drawPortrait(c, 0, 0, 1, species, t);
+    const spot = item.meta.wears ? WEARING[item.meta.wears][species] : null;
+    if (spot) {
+      const breath = t ? Math.sin(t * 2.4) : 0;
+      c.rotate(t ? Math.sin(t * 1.15) * 0.012 : 0);
+      c.scale(1 - breath * 0.011, 1 + breath * 0.016);
+      c.translate(spot[0], spot[1]);
+      c.rotate(spot[2] + (item.meta.wears === 'sombrinha' && !minimal ? Math.sin(t * 4.4) * 0.14 : 0));
+      c.scale(spot[3], spot[3]);
+      stamp(c, item.meta.wears);
+    }
     c.restore();
   }
 
-  function drawIpeTree(c, x, y, s) {
+  // Vitória-régia boiando no lago
+  function drawLilyPad(c, x, y, s, time, minimal, flower) {
+    c.save();
+    c.translate(x, y + (minimal ? 0 : Math.sin(time * 0.9 + x * 0.02) * 1.2 * s));
+    c.scale(s, s);
+    ellipse(c, 0, 1.6, 29, 9.8, 'rgba(24, 74, 78, 0.28)');
+    ellipse(c, 0, 0, 27, 9, '#2f6f57');
+    ellipse(c, 0, -1.4, 25, 7.8, '#6fae78');
+    ellipse(c, -5, -2.4, 15, 4.2, 'rgba(188, 222, 150, 0.45)');
+    c.strokeStyle = 'rgba(38, 92, 72, 0.5)'; c.lineWidth = 0.9;
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * TAU + 0.3;
+      c.beginPath(); c.moveTo(0, -1.4); c.lineTo(Math.cos(a) * 22, -1.4 + Math.sin(a) * 6.6); c.stroke();
+    }
+    if (flower) {
+      for (const [px, py, a] of [[-6, -7, -0.7], [6, -7, 0.7], [-3.4, -9.4, -0.3], [3.4, -9.4, 0.3], [0, -10, 0]]) {
+        ellipse(c, px, py, 3.1, 6.4, '#b9587f', a);
+        ellipse(c, px, py, 2.3, 5.5, '#ffc4d8', a);
+      }
+      ellipse(c, 0, -5.4, 2.6, 2, '#ffd764');
+    }
+    c.restore();
+  }
+
+  function drawIpeTree(c, x, y, s, pink) {
     // Memorable Brazilian golden-flowering Ipê Amarelo ("Adiante aparece uma árvore diferente")
     c.save();
     c.translate(x, y);
     c.scale(s, s);
+    if (stamp(c, pink ? 'ipeRosa' : 'ipeAmarelo')) {
+      for (const [px, py, a] of [[-38, -1, 0.4], [-25, 3, -0.3], [-9, 4, 0.2], [17, 3, -0.4], [31, 0, 0.5], [44, 3, 0]]) {
+        ellipse(c, px, py, 4, 1.9, pink ? '#f7b3cd' : '#fbd24f', a);
+      }
+      c.restore();
+      return;
+    }
     // Warm sculpted trunk & branches rooted firmly at (0, 0)
     c.fillStyle = '#785038'; c.strokeStyle = '#402a1d'; c.lineWidth = 2.8;
     c.beginPath();
@@ -938,6 +1230,7 @@
     c.translate(x, y);
     c.scale(s, s);
     if (!minimal) c.rotate(Math.sin(time * 1.4 + x * 0.05) * 0.03);
+    if (stamp(c, 'girassol')) { c.restore(); return; }
     c.strokeStyle = '#488255'; c.lineWidth = 4.2; c.lineCap = 'round';
     c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(-3, -26, 2, -52); c.stroke();
     ellipse(c, -9, -22, 9, 4.5, '#6aaa64', -0.45);
@@ -952,11 +1245,12 @@
     c.restore();
   }
 
-  function drawShadeCritter(c, x, y, s) {
+  function drawShadeCritter(c, x, y, s, hop = 0) {
     // Cozy tiny bunny resting peacefully in the warm shade beside the trees!
     c.save();
-    c.translate(x, y);
+    c.translate(x, y - hop * 16 * s);
     c.scale(s, s);
+    if (stamp(c, 'coelhinho')) { c.restore(); return; }
     ellipse(c, 4, -10, 14, 10, '#dfd4c0');
     ellipse(c, -8, -17, 8, 7, '#e8dfd0');
     ellipse(c, -5, -27, 2.8, 7.5, '#dfd4c0', 0.25);
@@ -971,6 +1265,7 @@
     c.save();
     c.translate(x, y);
     c.scale(s, s);
+    if (stamp(c, 'pinheiro')) { c.restore(); return; }
     c.fillStyle = '#75523b'; c.strokeStyle = '#3f2b1f'; c.lineWidth = 2.6;
     c.beginPath(); c.roundRect(-10, -48, 20, 48, 4); c.fill(); c.stroke();
     for (const [ty, w, col] of [[-40, 56, '#2f6c5c'], [-78, 46, '#3e806b'], [-114, 34, '#549a7d']]) {
@@ -989,6 +1284,7 @@
     c.save();
     c.translate(x, y);
     c.scale(s, s);
+    if (stamp(c, 'arco')) { c.restore(); return; }
     // Wooden porch arch announcing the Christmas stretch
     c.fillStyle = '#8b5c3b'; c.strokeStyle = '#472f1f'; c.lineWidth = 2.6;
     c.beginPath(); c.roundRect(-42, -92, 10, 92, 3); c.fill(); c.stroke();
@@ -1015,6 +1311,7 @@
     c.save();
     c.translate(x, y);
     c.scale(s, s);
+    if (stamp(c, 'guirlanda')) { c.restore(); return; }
     // Fence posts + lush pine garland draped with red bow & warm steady fairy dots!
     c.fillStyle = '#92613b'; c.strokeStyle = '#4a3120'; c.lineWidth = 2.2;
     c.beginPath(); c.roundRect(-34, -46, 10, 46, 3); c.fill(); c.stroke();
@@ -1038,6 +1335,7 @@
     c.save();
     c.translate(x, y);
     c.scale(s, s);
+    if (stamp(c, 'casinha')) { c.restore(); return; }
     // Cozy storybook cottage with steady warm lit windows & continuous warm eave lights!
     c.fillStyle = '#f3dfc0'; c.strokeStyle = '#5a4030'; c.lineWidth = 2.6;
     c.beginPath(); c.roundRect(-48, -68, 96, 68, 5); c.fill(); c.stroke();
@@ -1066,6 +1364,11 @@
     c.translate(x, y);
     c.scale(s, s);
     const wave = minimal ? 0 : Math.sin(time * 2.8) * 3.5;
+    c.save();
+    c.transform(1, 0, wave * -0.006, 1, 0, 0);
+    const painted = stamp(c, 'estandarte');
+    c.restore();
+    if (painted) { c.restore(); return; }
     c.fillStyle = '#9a6842'; c.strokeStyle = '#4c3221'; c.lineWidth = 2.4;
     c.fillRect(-3.5, -104, 7, 104); c.strokeRect(-3.5, -104, 7, 104);
     // Colorful bloquinho estandarte (banner)
@@ -1084,36 +1387,14 @@
     c.save();
     c.translate(x, y);
     c.scale(s, s);
-    // Warm sunlit sidewalk terrace
-    ellipse(c, 0, 0, 46, 11, '#dfd0b4');
-    // Joyful stylized sidewalk reveler dancing with a colorful umbrella/sombrinha de frevo!
-    const bounce = minimal ? 0 : Math.abs(Math.sin(time * 4.2)) * 5;
-    const tilt = minimal ? 0 : Math.sin(time * 4.2) * 0.08;
-    c.save();
-    c.translate(0, -bounce);
-    c.rotate(tilt);
-    c.fillStyle = '#4389b8'; c.strokeStyle = '#28455c'; c.lineWidth = 2.2;
-    c.beginPath(); c.roundRect(-11, -46, 22, 28, 8); c.fill(); c.stroke();
-    c.strokeStyle = '#28455c'; c.lineWidth = 3.5; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(-6, -18); c.lineTo(-9, -2); c.moveTo(6, -18); c.lineTo(9, -2); c.stroke();
-    ellipse(c, 0, -57, 11, 11, '#d89b74');
-    // Colorful frevo umbrella held high!
-    c.strokeStyle = '#5c4130'; c.lineWidth = 2.4;
-    c.beginPath(); c.moveTo(14, -42); c.lineTo(20, -82); c.stroke();
-    const uCols = ['#f25f5c', '#ffe066', '#56c29b', '#509ee3'];
-    for (let i = 0; i < 4; i++) {
-      c.fillStyle = uCols[i];
-      c.beginPath();
-      c.moveTo(20, -86);
-      c.arc(20, -76, 20, Math.PI + i * (Math.PI / 4), Math.PI + (i + 1) * (Math.PI / 4));
-      c.closePath(); c.fill();
-    }
-    c.restore();
+    // Warm sunlit sidewalk terrace (o dino com a sombrinha de frevo dança por cima)
+    ellipse(c, 0, 1, 66, 14, '#b99a72');
+    ellipse(c, 0, -0.6, 64, 13, '#e6d3ae');
     // Colorful confetti concentrated STRICTLY inside the roadside plaza (frozen in minimal!)
     const confCols = ['#f46b6b', '#fce166', '#5ac49e', '#65a8ec', '#e382c8'];
-    for (let i = 0; i < 14; i++) {
-      const cx = (hash01(i * 19 + 5) - 0.5) * 74;
-      const baseY = -12 - hash01(i * 37 + 9) * 62;
+    for (let i = 0; i < 20; i++) {
+      const cx = (hash01(i * 19 + 5) - 0.5) * 118;
+      const baseY = -22 - hash01(i * 37 + 9) * 104;
       const cy = minimal ? baseY : (baseY + ((time * 18 + i * 9) % 44) - 22);
       ellipse(c, cx, cy, 2.8, 1.8, confCols[i % confCols.length], i * 0.7);
     }
@@ -1133,10 +1414,14 @@
       if (s <= 0.01) continue;
 
       // Grounded contact shadow moving in exact lockstep with trunk/base/feet!
-      const shW = (item.kind === 'tree' || item.kind === 'ipeTree' || item.kind === 'pineTree' || item.kind === 'natalHouse' ? 36
-                 : item.kind === 'bush' || item.kind === 'capivara' || item.kind === 'carnavalPlaza' ? 28
+      const shW = (item.kind === 'natalHouse' ? 58 : item.kind === 'natalStar' ? 48
+                 : item.kind === 'friend' ? 42
+                 : item.kind === 'tree' || item.kind === 'ipeTree' || item.kind === 'pineTree' ? 36
+                 : item.kind === 'bush' || item.kind === 'capivara' ? 28
                  : item.kind === 'fencePost' ? 10 : 20) * s;
-      drawShadow(c, p.x, p.y, shW, Math.max(2, shW * 0.18), stretch, item.side);
+      if (item.kind !== 'vitoria' && item.kind !== 'carnavalPlaza') {
+        drawShadow(c, p.x, p.y, shW, Math.max(2, shW * 0.18), stretch, item.side);
+      }
 
       // Draw each landmark kind
       if (item.kind === 'fencePost') {
@@ -1153,15 +1438,19 @@
       } else if (item.kind === 'reed') {
         drawReed(c, p.x, p.y, s, time, minimal, item.meta?.swaySeed || 0);
       } else if (item.kind === 'capivara') {
-        drawCapybara(c, p.x, p.y, s, z, time, minimal);
+        drawCapybara(c, p.x, p.y, s, z, time, minimal, minimal ? 0 : pokeHop(item.id, time));
       } else if (item.kind === 'passaro') {
-        drawLakeBird(c, p.x, p.y, s, z, time, minimal);
+        drawLakeBird(c, w, h, item, z, time, minimal, project);
+      } else if (item.kind === 'friend') {
+        drawFriend(c, p.x, p.y, s, item, z, time, minimal);
+      } else if (item.kind === 'vitoria') {
+        drawLilyPad(c, p.x, p.y, s, time, minimal, item.meta?.flower);
       } else if (item.kind === 'ipeTree') {
-        drawIpeTree(c, p.x, p.y, s);
+        drawIpeTree(c, p.x, p.y, s, item.meta?.rosa);
       } else if (item.kind === 'sunflower') {
         drawSunflower(c, p.x, p.y, s, time, minimal);
       } else if (item.kind === 'shadeCritter') {
-        drawShadeCritter(c, p.x, p.y, s);
+        drawShadeCritter(c, p.x, p.y, s, minimal ? 0 : pokeHop(item.id, time));
       } else if (item.kind === 'pineTree') {
         drawPineTree(c, p.x, p.y, s);
       } else if (item.kind === 'natalStar') {
@@ -1205,6 +1494,26 @@
     }
   }
 
+  // Bicho ou dino amigo debaixo do dedo (x, y na tela), com folga de tamanho para mãos pequenas
+  function tapAt(x, y, w, h, distance, project) {
+    let found = null;
+    for (const item of getVisibleProps(distance)) {
+      const tap = item.meta && item.meta.tap;
+      const z = depthAt(distance, item.at);
+      if (!tap || z < 0.2 || z > 1.25) continue;
+      if (item.kind === 'passaro' && z > 0.62 && !runtimeInfo.minimal) continue; // já saiu voando
+      const p = project(w, h, z, item.lane), s = p.scale * item.scale;
+      const rx = Math.max(34, tap[0] * s), ry = Math.max(38, tap[1] * s * 0.62);
+      const dx = (x - p.x) / rx, dy = (y - (p.y - tap[1] * s * 0.5)) / ry;
+      if (dx * dx + dy * dy <= 1) found = { id: item.id, kind: item.kind, at: item.at, lane: item.lane, height: tap[1] * item.scale };
+    }
+    return found;
+  }
+
+  function poke(id, time) {
+    pokes.set(id, Number(time) || 0);
+  }
+
   function preload() {
     if (!HOST.SerenoAssets || typeof HOST.SerenoAssets.preload !== 'function') {
       return Promise.resolve([]);
@@ -1223,8 +1532,17 @@
     FEST_CYCLE,
     THEMES: VALID_THEMES.slice(),
     ASSETS: EXTRA_ASSETS.slice(),
+    ENC_FIRST,
+    ENC_STEP,
     depthAt,
     getState,
+    lakeAmountAt,
+    shoreLaneAt,
+    gapMoment,
+    friendSpecies,
+    setHero,
+    tapAt,
+    poke,
     getVisibleProps,
     jumpTo,
     clearTheme,

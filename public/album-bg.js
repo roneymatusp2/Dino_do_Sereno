@@ -665,13 +665,16 @@
   S.jardimDefault = S.jardim;
 
   // ---------- public API ----------
+  const SHARP = 2;       // pixels por unidade, para a página ficar nítida no tablet
+  const CACHE_MAX = 4;   // só as páginas vizinhas ficam na memória
   const cache = new Map();
   function themeOf(name) { return THEMES[name] || 'jardim'; }
 
   function render(w, h, name) {
     const canvas = document.createElement('canvas');
-    canvas.width = w; canvas.height = h;
+    canvas.width = w * SHARP; canvas.height = h * SHARP;
     const c = canvas.getContext('2d');
+    c.scale(SHARP, SHARP);
     const theme = themeOf(name);
     const r = rng(hash(theme + ':' + name));
     c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
@@ -687,7 +690,11 @@
       if (!ctx || !name || !(w > 0) || !(h > 0)) return false;
       const key = name + '@' + w + 'x' + h;
       let art = cache.get(key);
-      if (!art) { art = render(w, h, name); cache.set(key, art); }
+      if (!art) {
+        art = render(w, h, name);
+        cache.set(key, art);
+        while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
+      }
       ctx.drawImage(art, 0, 0, w, h);
       return true;
     } catch (err) {

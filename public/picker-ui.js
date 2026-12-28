@@ -267,6 +267,31 @@ body[data-motion="minimo"] .sp-choice,body[data-motion="minimo"] .sp-tab{transit
   .sp-grid[data-cat="family"]{grid-template-columns:repeat(5,minmax(0,1fr))}
   .sp-choice{padding:4px}
   .sp-hint{margin-top:4px;font-size:.76rem}
+  .sp-grid[data-cat="robo"]{grid-template-columns:minmax(0,30rem)}
+  .sp-grid[data-cat="robo"] .sp-choice{display:grid;grid-template-columns:minmax(0,12rem) minmax(0,1fr);column-gap:1rem;justify-items:start;text-align:left;padding:8px 12px}
+  .sp-grid[data-cat="robo"] .sp-thumb{grid-row:1/4}
+  .sp-robo-cta{margin-top:.1rem}
+}
+@media(max-width:360px){
+  .sp-tab strong{white-space:normal}
+  .sp-choice small{display:none}
+}
+@media(max-width:360px),(orientation:landscape) and (max-width:760px){.sp-tab-count{display:none}}
+@media(min-width:700px) and (min-height:900px){
+  .sp-card{width:min(100%,52rem);max-height:min(94dvh,66rem)}
+  .sp-close{width:58px;height:58px}
+  .sp-close svg{width:26px;height:26px}
+  .sp-grid[data-cat="dinos"] .sp-thumb{aspect-ratio:4/3}
+  .sp-grid[data-cat="robo"]{grid-template-columns:minmax(0,30rem)}
+  .sp-tab strong{font-size:1.12rem}
+  .sp-choice strong{font-size:1.2rem}
+  .sp-choice small{font-size:.92rem}
+}
+@media(orientation:landscape) and (min-width:900px) and (min-height:521px){
+  .sp-card{width:min(96vw,64rem)}
+  .sp-close{width:54px;height:54px}
+  .sp-grid[data-cat="dinos"]{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .sp-grid[data-cat="family"]{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 `;
 
@@ -876,8 +901,9 @@ body[data-motion="minimo"] .sp-choice,body[data-motion="minimo"] .sp-tab{transit
     } else if (typeof window.SerenoRoster?.setSelected === 'function') {
       window.SerenoRoster.setSelected(entry.id);
     }
-    if (entry.category === 'dinos' && typeof window.DinoArt?.setSelectedDino === 'function') {
-      window.DinoArt.setSelectedDino(entry.id);
+    // Quem recebe onSelect faz a troca e ainda consegue comparar com o personagem anterior
+    if (typeof config.onSelect !== 'function' && entry.category === 'dinos') {
+      window.DinoArt?.setSelectedDino?.(entry.id);
     }
     if (!opts.silent) {
       window.DinoSound?.unlock?.();

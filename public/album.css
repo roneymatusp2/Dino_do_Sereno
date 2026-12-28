@@ -14,7 +14,13 @@ body:not([data-state="home"]) .album-home{display:none}
 .album-close svg{width:20px;height:20px}
 .album-picture{position:relative;margin:0;padding:6px 6px 0;background:#fffbeb;border:1px solid #c1bc99;border-radius:18px 18px 14px 14px;box-shadow:0 2px 0 #c3bd91}
 .album-picture canvas{display:block;width:100%;height:auto;max-height:47vh;object-fit:contain;aspect-ratio:3/2;border-radius:12px;background:#d4e6bd}
-.album-picture canvas.is-musical{cursor:pointer}
+.album-picture canvas{cursor:pointer;touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.album-picture canvas.is-hello{animation:retrato-oi .62s ease-in-out}
+.album-picture canvas.is-next{animation:pagina-seguinte .3s ease-out}
+.album-picture canvas.is-prev{animation:pagina-anterior .3s ease-out}
+@keyframes retrato-oi{0%,100%{transform:none}20%{transform:rotate(-2.2deg) scale(1.02)}45%{transform:rotate(2deg) scale(1.03)}70%{transform:rotate(-1.2deg) scale(1.015)}}
+@keyframes pagina-seguinte{from{transform:translateX(26px);opacity:.35}to{transform:none;opacity:1}}
+@keyframes pagina-anterior{from{transform:translateX(-26px);opacity:.35}to{transform:none;opacity:1}}
 .album-picture figcaption{min-height:3.6rem;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:.7rem .6rem}
 .album-picture strong{font-size:clamp(1.1rem,4.5vw,1.65rem);font-weight:900;letter-spacing:-.026em;line-height:1.12}
 .album-picture small{white-space:nowrap;font-size:.86rem;font-weight:750;color:#56705a}
@@ -38,13 +44,61 @@ body[data-motion="minimo"] .album-guitar{transition:none}
 .album-arrow:active,.album-close:active,.album-entry:active{transform:translateY(2px)}
 .album-arrow:disabled{opacity:.35;cursor:default}
 .album-overlay button:focus-visible,.album-entry:focus-visible{outline:3px solid #246867;outline-offset:3px}
-@media(orientation:landscape) and (max-height:520px){
-.album-card{width:min(30rem,93vw);padding:10px 14px}
-.album-heading{margin-bottom:4px}.album-close{width:40px;height:40px}
-.album-picture canvas{height:clamp(82px,37vh,190px)}
-.album-picture figcaption{min-height:36px;padding:4px .6rem}
-.album-guitar{margin:0 .6rem .45rem;min-height:34px;padding:.3rem .8rem;font-size:.84rem}
-.album-turn{margin-top:6px}.album-chooser{min-height:40px}
-.album-arrow{width:49px;min-height:40px;pointer-events:auto}
-}
 .album-note{margin:0;padding:0 .6rem .7rem;font-size:clamp(.78rem,2.4vw,.95rem);color:#365546}
+.album-picture{overflow:hidden}
+.album-arrow{width:84px;min-height:58px}
+.album-arrow svg{width:28px;height:28px}
+@media(min-width:700px) and (min-height:560px){
+  .album-home{min-height:64px;padding:0 1.5rem;font-size:21px;border-width:3px}
+  .album-pause{min-height:52px;font-size:1.1rem;padding:.5em 1.2em}
+  .album-card{width:min(100%,46rem);padding:26px}
+  .album-heading h2{font-size:2.1rem}
+  .album-close{width:62px;height:62px}
+  .album-close svg{width:28px;height:28px}
+  .album-picture canvas{max-height:56vh}
+  .album-picture strong{font-size:2.05rem}
+  .album-picture small{font-size:1.1rem}
+  .album-note{font-size:1.2rem;padding:0 .8rem 1rem}
+  .album-guitar{min-height:56px;font-size:1.15rem;padding:.6rem 1.4rem}
+  .album-arrow{width:132px;min-height:84px;border-radius:26px}
+  .album-arrow svg{width:42px;height:42px}
+  .album-chooser{min-height:60px;font-size:1.15rem;padding:.4rem 1.2rem}
+}
+
+/* Deitado: foto grande à esquerda; nome, violão e setas à direita, sempre inteiros na tela */
+@media(orientation:landscape){
+  .album-card{
+    --lado:12.4rem;--altura:100vh;
+    --foto:min(calc(93vw - var(--lado) - 3.6rem),calc((var(--altura) - 4.6rem) * 1.5));
+    display:grid;grid-template-columns:var(--foto) var(--lado);grid-template-rows:auto auto auto auto 1fr;
+    column-gap:1rem;row-gap:.35rem;width:max-content;max-width:100%;padding:12px 14px
+  }
+  .album-picture{display:contents}
+  .album-picture canvas{grid-column:1;grid-row:1/-1;align-self:center;height:auto;max-height:none;border:5px solid #fffbeb;box-shadow:0 0 0 1px #c1bc99,0 2px 0 1px #c3bd91}
+  .album-heading{grid-column:2;grid-row:1;margin:0}
+  .album-heading h2{font-size:1.15rem}
+  .album-picture figcaption{grid-column:2;grid-row:2;min-height:0;flex-direction:column;align-items:flex-start;gap:.15rem;padding:.1rem 0}
+  .album-picture strong{font-size:1.3rem}
+  .album-note{grid-column:2;grid-row:3;padding:0}
+  .album-guitar{grid-column:2;grid-row:4;justify-self:start;margin:.1rem 0}
+  .album-turn{grid-column:2;grid-row:5;align-self:end;display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:0}
+  .album-chooser{grid-column:1/-1;order:-1;min-height:40px}
+  .album-arrow{width:100%;min-height:56px}
+}
+@media(orientation:landscape) and (max-height:360px){
+  .album-note{display:none}
+  .album-arrow{min-height:48px}
+}
+@media(orientation:landscape) and (min-width:900px) and (min-height:560px){
+  .album-card{
+    --lado:18rem;
+    --foto:min(calc(96vw - var(--lado) - 7rem),calc((var(--altura) - 6rem) * 1.5),66rem);
+    column-gap:1.6rem;row-gap:.8rem;padding:26px
+  }
+  .album-heading h2{font-size:1.7rem}
+  .album-picture strong{font-size:2rem}
+  .album-turn{gap:.9rem}
+  .album-chooser{min-height:60px}
+  .album-arrow{min-height:104px}
+}
+@supports(height:1dvh){.album-card{--altura:100dvh!important}}

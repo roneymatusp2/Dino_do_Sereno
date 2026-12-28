@@ -7,6 +7,7 @@
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
   const cast = window.SerenoCast;
   const family = cast.entries;
+  const festa = window.SerenoFesta?.create?.() || null;
 
   const HORIZON_DIST = 62.5;
   const ENCOUNTER_SPAWN_Z = 0.08;
@@ -31,6 +32,7 @@
   let pad = false, muted = false;
   let pickerFocusIndex = 0, pickerOpener = null, pickerCards = [];
   let calloutRepaintQueued = false;
+  let launchTop = 0, titleBottom = 0, helloAt = -Infinity;
 
   try { muted = localStorage.getItem('dinoSom') === 'off'; } catch {}
   const reducePreference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -79,6 +81,15 @@
     w = Math.max(1, box.width); h = Math.max(1, box.height);
     dpr = Math.min(window.devicePixelRatio || 1, 2, 2400 / Math.max(h, w));
     canvas.width = Math.ceil(w * dpr); canvas.height = Math.ceil(h * dpr);
+    measureLaunch();
+  }
+  // Espaço livre na abertura: os personagens ficam em pé entre o título e o painel de botões
+  function measureLaunch() {
+    const panel = document.querySelector('.launch')?.getBoundingClientRect();
+    if (!panel?.height) return;
+    const top = canvas.getBoundingClientRect().top;
+    launchTop = panel.top - top;
+    titleBottom = (document.querySelector('.wordmark')?.getBoundingClientRect().bottom || top) - top;
   }
 
   const PAD_ICONS = {
@@ -120,7 +131,9 @@
     const meterLabel = byId('meterLabel');
     if (meterIcon) meterIcon.setAttribute('href', robo ? '#i-clean' : '#i-leaf');
     if (meterLabel) meterLabel.textContent = robo ? ' limpezas' : ' folhas';
+    try { window.SerenoWorld?.setHero?.(player); } catch (_) {}
     hud();
+    measureLaunch();
   }
 
   function updateHints() {
@@ -166,11 +179,66 @@
     document.body.dataset.state = state;
     byId('paused').hidden = state !== 'paused';
     byId('callout').hidden = state !== 'play' || !activeCallout;
+    if (state !== 'play') showJumpHint(false);
     updateHints();
+    if (state === 'home') measureLaunch();
+    keepAwake(state === 'play');
     if (!pickerActive() && !window.SerenoAlbum?.active) {
       document.activeElement?.blur?.();
     }
   }
+
+  // O botão Pular brilha quando há uma pedra ou um tronco logo à frente na mesma faixa
+  let jumpHint = false;
+  function showJumpHint(on) {
+    if (on === jumpHint) return;
+    jumpHint = on;
+    document.body.dataset.dica = on ? 'pular' : '';
+  }
+
+  // A tela não apaga sozinha durante a corrida
+  let wakeLock = null, wakePending = false;
+  async function keepAwake(on) {
+    try {
+      if (!on) {
+        const lock = wakeLock;
+        wakeLock = null;
+        await lock?.release?.();
+      } else if (!wakeLock && !wakePending && navigator.wakeLock && !document.hidden) {
+        wakePending = true;
+        const lock = await navigator.wakeLock.request('screen');
+        wakePending = false;
+        if (state !== 'play') { await lock.release(); return; }
+        wakeLock = lock;
+        lock.addEventListener?.('release', () => { if (wakeLock === lock) wakeLock = null; });
+      }
+    } catch (_) { wakePending = false; }
+  }
+
+  // Um gesto de voltar no meio da corrida vira pausa; o segundo sai da página normalmente.
+  // No iPhone e no iPad isso só vale quando existe uma página anterior para onde o gesto levaria.
+  const backLeavesGame = (() => {
+    const apple = /iP(?:hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+    return !apple || (!installed && history.length > 1);
+  })();
+  function guardBack() {
+    try { if (backLeavesGame && !history.state?.dinoCorrendo) history.pushState({ dinoCorrendo: true }, ''); } catch (_) {}
+  }
+  // De volta ao início não há corrida para proteger: a entrada extra do histórico sai junto
+  let droppingGuard = false;
+  function dropBackGuard() {
+    try {
+      if (!history.state?.dinoCorrendo) return;
+      droppingGuard = true;
+      setTimeout(() => { droppingGuard = false; }, 800);
+      history.back();
+    } catch (_) { droppingGuard = false; }
+  }
+  window.addEventListener('popstate', () => {
+    if (droppingGuard) droppingGuard = false;
+    else pause();
+  });
 
   function hud() {
     const counter = byId('leafcount'), meter = byId('distance');
@@ -202,8 +270,11 @@
         } else {
           messList = [];
           roboSuctionIntensity = 0;
-          if (!objects.some(o => o.kind === 'leaf' && o.at > distance)) {
-            objects.push({ at: distance + 13, lane: 0, kind: 'leaf' });
+          // Os obstáculos que já estavam no caminho ganham as folhas que a corrida do robô não usa
+          const ahead = objects.filter(o => !o.done && o.kind !== 'leaf' && o.at > distance + 6);
+          for (const o of ahead) addLeaves(o.at, o.lane, row++);
+          if (!ahead.some(o => o.lane === lane && Math.abs(o.at - distance - 13) < 5)) {
+            objects.push({ at: distance + 13, lane, kind: 'leaf' });
           }
         }
       }
@@ -464,6 +535,7 @@
         greeted: false,
         greetTime: 0
       });
+      sound.prepareVoice?.(entry.clipId);
       encounterSlot++;
       nextVisitAt += ENCOUNTER_SPACING;
       changed = true;
@@ -473,6 +545,8 @@
 
   function paintCallout() {
     if (!visitor) return;
+    // O retrato é desenhado em 110 unidades, com o dobro de pixels para ficar nítido no tablet
+    portrait.setTransform(byId('face').width / 110, 0, 0, byId('face').height / 110, 0, 0);
     portrait.clearRect(0, 0, 110, 110);
     const wide = visitor.name === 'Quintal';
     cast.draw(portrait, 55, wide ? 86 : 104, wide ? .68 : .90, visitor.name, 0, {
@@ -526,11 +600,14 @@
     }
 
     try { window.SerenoWorld?.reset?.(); } catch (_) {}
+    festa?.reset();
+    calmMeter();
     syncWorldEncounters();
     spawnApproachingEncounters();
     syncSelectedPlayerUI();
     status();
     hud();
+    guardBack();
     sound.play('start');
   }
 
@@ -547,11 +624,13 @@
     rollIn = 0;
     last = 0;
     sound.unlock();
+    guardBack();
     status();
   }
   function home() {
     state = 'home';
     encounters = [];
+    try { window.SerenoWorld?.reset?.(); } catch (_) {}
     syncWorldEncounters();
     activeCallout = null;
     visitor = null;
@@ -560,6 +639,7 @@
     roboSuctionIntensity = 0;
     sound.stopVoice();
     sound.stopGuitar?.();
+    dropBackGuard();
     status();
   }
 
@@ -568,10 +648,44 @@
     if (pickerDialog?.open) { movePickerFocus(dir); return; }
     if (window.SerenoAlbum?.active) { window.SerenoAlbum.step(dir); return; }
     if (state !== 'play') return;
-    const next = clamp(lane + dir, -1, 1);
+    goToLane(clamp(lane + dir, -1, 1));
+  }
+  function goToLane(next) {
     if (next !== lane) { laneStart = visualLane; lane = next; laneElapsed = 0; }
   }
-  function jump() { if (state === 'play' && jumpTime === 0) { jumpTime = .88; sound.play('jump'); } }
+
+  // --- Pulo ---
+  // O botão acende cedo, porque criança pequena demora a reagir. Quem pula assim que ele acende fica no ar
+  // um pouco mais, até passar a pedra, e quem toca em cima da hora também passa.
+  const JUMP_TIME = .88, HINT_FROM = 1.05;
+  let jumpSpan = JUMP_TIME;
+  const pace = () => (minimal ? 3.05 : 3.8);
+
+  // Segundos até o próximo obstáculo da faixa, contando a retomada gradual depois do início e da pausa
+  function obstacleIn() {
+    let gap = Infinity;
+    for (const o of objects) {
+      if (!o.done && o.kind !== 'leaf' && o.at > distance && Math.abs(o.lane - lane) < .5) gap = Math.min(gap, o.at - distance);
+    }
+    let seconds = 0;
+    while (gap > 0 && seconds < 1.5) {
+      gap -= .05 * pace() * smooth(Math.min(1, rollIn + seconds / 1.45));
+      seconds += .05;
+    }
+    return gap > 0 ? Infinity : seconds;
+  }
+
+  function jump() {
+    if (state !== 'play' || jumpTime !== 0) return;
+    const ahead = obstacleIn();
+    jumpSpan = ahead > .7 && ahead < HINT_FROM + .1 ? ahead + .2 : JUMP_TIME;
+    jumpTime = jumpSpan;
+    sound.play('jump');
+  }
+
+  const leapNow = () => (jumpTime ? Math.sin(Math.PI * jumpTime / jumpSpan) : 0);
+  const airborne = () => jumpTime > 0 && (leapNow() >= .28 || jumpTime > jumpSpan - .12);
+
   function upAction() {
     if (window.SerenoPicker?.active) { window.SerenoPicker.move('up'); return; }
     if (pickerDialog?.open) { movePickerFocus(-1); return; }
@@ -618,6 +732,17 @@
     else primary();
   }
 
+  // Folhas de cada fileira: uma sozinha, um caminho de três ou uma extra no alto, em cima do obstáculo.
+  // Sempre existe folha numa faixa livre, então dá para brincar só com esquerda e direita.
+  function addLeaves(at, obstacleLane, index) {
+    const options = [-1, 0, 1].filter(i => i !== obstacleLane);
+    const good = options[Math.floor(Math.random() * options.length)];
+    for (const step of index % 2 === 1 ? [-2.4, 0, 2.4] : [0]) {
+      objects.push({ at: at + step, lane: good, kind: 'leaf' });
+    }
+    if (index % 4 === 2) objects.push({ at, lane: obstacleLane, kind: 'leaf', high: true });
+  }
+
   function addRow() {
     const robo = isRoboMode();
     const blockedByMess = robo
@@ -627,11 +752,7 @@
     if (freeLanes.length) {
       const obstacleLane = freeLanes[Math.floor(Math.random() * freeLanes.length)];
       objects.push({ at: nextRow, lane: obstacleLane, kind: row % 3 === 1 ? 'log' : 'rock' });
-      if (!robo) {
-        const options = [-1, 0, 1].filter(i => i !== obstacleLane);
-        const good = options[Math.floor(Math.random() * options.length)];
-        objects.push({ at: nextRow, lane: good, kind: 'leaf' });
-      }
+      if (!robo) addLeaves(nextRow, obstacleLane, row);
     }
     nextRow += (robo ? 24 : 17) + Math.random() * 4;
     row++;
@@ -646,10 +767,34 @@
     }
   }
 
+  // Conta mais uma folha ou limpeza e comemora as dezenas
+  function reward(total) {
+    const prize = festa ? festa.collect(total, time) : { step: 0, party: false, rainbow: false };
+    if (prize.party) {
+      sound.play(prize.rainbow ? 'arcoiris' : 'festa');
+      burst('#ffe08a', 12);
+      calmMeter();
+      void scoreMeter?.offsetWidth;
+      scoreMeter?.classList.add('is-party');
+    }
+    return prize;
+  }
+
+  const scoreMeter = byId('leafcount')?.closest('.meter');
+  function calmMeter() { scoreMeter?.classList.remove('is-party'); }
+  scoreMeter?.addEventListener('animationend', calmMeter);
+
+  // Altura do desenho: pulo do jogador ou pulinho de alegria, o que estiver mais alto.
+  // As colisões usam só o pulo de verdade.
+  function liftNow() {
+    const leap = leapNow();
+    return minimal || !festa ? leap : Math.max(leap, festa.joy(time) * .6);
+  }
+
   function update(dt) {
     time += dt;
     rollIn = Math.min(1, rollIn + dt / 1.45);
-    distance += dt * (minimal ? 3.05 : 3.8) * smooth(rollIn);
+    distance += dt * pace() * smooth(rollIn);
     hud();
 
     const prevVisual = visualLane;
@@ -704,6 +849,7 @@
             cleanedCount++;
             sound.play('suction');
             burst('#b4fff4', 7);
+            reward(cleanedCount);
             hud();
           }
         }
@@ -713,25 +859,30 @@
       roboSuctionIntensity = 0;
     }
 
-    const height = jumpTime ? Math.sin(Math.PI * jumpTime / .88) : 0;
+    const flying = airborne();
     for (const obj of objects) {
       if (obj.done || obj.at > distance) continue;
       obj.done = true;
       if (Math.abs(obj.lane - visualLane) > .51) continue;
       if (obj.kind === 'leaf') {
-        if (!robo) {
+        if (!robo && (!obj.high || flying)) {
           obj.collected = true;
           leaves++;
-          sound.play('leaf');
+          const prize = reward(leaves);
+          if (!prize.party) sound.play('leaf', prize.step);
           burst('#d9f58b', 8);
           hud();
         }
-      } else if (height < .28) {
+      } else if (!flying) {
         bump = .6;
         sound.play('bump');
         burst('#ffe3a7', 5);
+      } else {
+        sound.play('boa');
+        burst('#fff2b8', 6);
       }
     }
+    showJumpHint(jumpTime === 0 && obstacleIn() < HINT_FROM);
     objects = objects.filter(o => o.at > distance - 13);
 
     for (const s of sparks) { s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 70 * dt; }
@@ -741,6 +892,7 @@
       window.SerenoWorld?.update?.(distance, dt, {
         minimal,
         paused: false,
+        rainbow: festa ? festa.rainbow(time) : 0,
         hasEncounter: encounters.length > 0,
         activeEncounterZ: encounters.length ? Math.max(...encounters.map(e => 1 + (distance - e.at) / HORIZON_DIST)) : 0
       });
@@ -754,16 +906,19 @@
     ctx.fill();
   }
 
-  function leafAt(p, t) {
+  const HIGH_LEAF = 62;
+  function leafAt(p, t, high = false) {
     const s = p.scale * .80;
-    shadow(p.x, p.y, s * .6);
-    const y = p.y - s * (18 + (minimal ? 0 : 1.2 * Math.sin(t * 1.6)));
+    if (!high) shadow(p.x, p.y, s * .6);
+    const y = p.y - s * ((high ? HIGH_LEAF : 18) + (minimal ? 0 : (high ? 3 : 1.2) * Math.sin(t * 1.6)));
     ctx.save();
     ctx.shadowColor = '#fef0a2';
     ctx.shadowBlur = 6 * s;
     art.prop(ctx, p.x, y, s, 'leaf', minimal ? 0 : t);
     ctx.restore();
   }
+
+  const zOf = (from, at) => 1 + (from - at) / HORIZON_DIST;
 
   function encounterMarginLane(name) {
     const wide = w >= h;
@@ -855,12 +1010,14 @@
     items.sort((a, b) => a.z - b.z);
 
     const playerPt = window.dinoTrackPoint(w, h, 1, visualLane);
+    const heroHeight = robo ? 74 : player.category === 'family' ? 128 * (player.heightScale || 1) : 118;
     for (const item of items) {
       if (item.z < 0.03) continue;
       const p = window.dinoTrackPoint(w, h, item.z, item.lane);
       if (item.kind === 'player') {
-        const lift = jumpTime ? Math.sin(Math.PI * jumpTime / .88) : 0;
+        const lift = liftNow();
         shadow(p.x, p.y, p.scale * (1 - .22 * lift));
+        festa?.drawButterflies(ctx, p, heroHeight, time, minimal, 'back');
         ctx.save();
         ctx.translate(p.x, p.y - p.scale * (minimal ? 26 : 45) * lift);
         if (typeof art.playableRunner === 'function') {
@@ -876,6 +1033,7 @@
           (art.runner || art.dino)(ctx, 0, 0, p.scale, minimal ? 0 : time, lift);
         }
         ctx.restore();
+        festa?.drawButterflies(ctx, p, heroHeight, time, minimal, 'front');
       } else if (item.kind === 'family') {
         drawEncounter(item.enc, p, item.z);
       } else if (item.kind === 'mess') {
@@ -883,12 +1041,14 @@
           robotPoint: playerPt
         });
       } else if (item.kind === 'leaf') {
-        leafAt(p, time);
+        leafAt(p, time, item.high);
       } else {
         shadow(p.x, p.y, p.scale * .72);
         art.prop(ctx, p.x, p.y, p.scale * .87, item.kind, minimal ? 0 : time);
       }
     }
+
+    festa?.drawCares(ctx, w, h, distance, time, minimal, window.dinoTrackPoint, zOf);
 
     ctx.save();
     for (const s of sparks) {
@@ -904,17 +1064,25 @@
   function splash(t) {
     const s = Math.min(w / 370, h / 670);
     const player = currentPlayer();
+    // Chão da abertura: a linha onde todos ficam em pé, sempre acima dos botões
+    const floorY = Math.min(h * .75, (launchTop || h) - 10);
+    const depthFor = y => Math.pow(clamp((y - h * .305) / (h * .545), .02, 1), 1 / 1.62);
     for (const [z, l] of [[.33, 0], [.43, -1], [.55, 0]]) leafAt(window.dinoTrackPoint(w, h, z, l), t);
-    const l = window.dinoTrackPoint(w, h, .88, -1.28), r = window.dinoTrackPoint(w, h, .82, 1.31);
+    const l = window.dinoTrackPoint(w, h, Math.min(.88, depthFor(floorY)), -1.28);
+    const r = window.dinoTrackPoint(w, h, Math.min(.82, depthFor(floorY - 4)), 1.31);
     cast.draw(ctx, l.x, l.y, .88 * l.scale, 'Família', minimal ? 0 : t, { mode: 'home' });
     cast.draw(ctx, r.x, r.y, .86 * r.scale, 'Gatinhos', minimal ? 0 : t, { mode: 'home' });
-    const heroScale = clamp(s * (player.category === 'robo' ? 1.55 : 1.72), .65, 2.75);
-    const y = h * .715;
-    shadow(w * .5, y, heroScale);
+    const y = Math.min(h * .715, floorY);
+    const heroScale = clamp(Math.min(s * (player.category === 'robo' ? 1.55 : 1.72), (y - titleBottom) / 128), .4, 2.75);
+    // Tocar no personagem da abertura arranca dois pulinhos
+    const hello = (t - helloAt) / 1.1;
+    const hop = !minimal && hello >= 0 && hello < 1 ? Math.abs(Math.sin(hello * Math.PI * 2)) * (1 - hello * .35) : 0;
+    shadow(w * .5, y, heroScale * (1 - .2 * hop));
+    const heroY = y - hop * 20 * heroScale;
     if (typeof art.playablePortrait === 'function') {
-      art.playablePortrait(ctx, w * .5, y, heroScale, minimal ? 0 : t * .55, player);
+      art.playablePortrait(ctx, w * .5, heroY, heroScale, minimal ? 0 : t * .55, player);
     } else {
-      art.dino(ctx, w * .5, y, heroScale, minimal ? 0 : t * .55, 0);
+      art.dino(ctx, w * .5, heroY, heroScale, minimal ? 0 : t * .55, 0);
     }
   }
 
@@ -988,14 +1156,118 @@
     b.onpointerdown = e => { e.preventDefault(); acts[b.dataset.act](); };
     b.onclick = e => { if (e.detail === 0) acts[b.dataset.act](); b.blur(); };
   });
+  // --- Toque na trilha ---
+  // Arrastar para o lado troca de faixa na hora, arrastar para cima pula, tocar numa folha vai até ela e
+  // tocar em alguém da margem faz carinho. Qualquer outro toque pula. Segurar o dedo vale como toque.
+  const SWIPE = 26, SWIPE_AGAIN = 70, HOLD_MS = 220;
   let contact = null;
-  canvas.onpointerdown = e => { if (state === 'play') { contact = { x: e.clientX, y: e.clientY, id: e.pointerId }; canvas.setPointerCapture(e.pointerId); } };
+
+  function touchSomeone(x, y) {
+    let near = null;
+    for (const enc of encounters) {
+      const z = zOf(distance, enc.at);
+      if (z < .22 || z > 1.2 || (near && z < near.z)) continue;
+      const laneAt = enc.side * encounterMarginLane(enc.entry.name);
+      const p = window.dinoTrackPoint(w, h, z, laneAt), size = p.scale * 1.33;
+      const dx = (x - p.x) / Math.max(38, 44 * size), dy = (y - (p.y - 50 * size)) / Math.max(46, 62 * size);
+      if (dx * dx + dy * dy <= 1) near = { enc, z, lane: laneAt };
+    }
+    if (near) {
+      const { enc } = near;
+      const pet = Boolean(enc.entry.pet);
+      festa?.care({ at: enc.at, lane: near.lane, height: (pet ? 84 : 104) * 1.33, scale: 1.2, kind: pet ? 'paw' : 'heart' }, time);
+      // Quem ainda não cumprimentou cumprimenta já; quem já terminou de falar repete se for chamado de novo
+      if (!enc.greeted || (enc.greetTime > 4 && !sound.isSpeaking?.())) {
+        enc.greeted = true;
+        enc.greetTime = 0;
+        triggerEncounterGreeting(enc);
+      } else {
+        sound.play('carinho');
+      }
+      return true;
+    }
+    const world = window.SerenoWorld;
+    const friend = world?.tapAt?.(x, y, w, h, distance, window.dinoTrackPoint);
+    if (!friend) return false;
+    world.poke(friend.id, time);
+    festa?.care({ at: friend.at, lane: friend.lane, height: friend.height, scale: 1.1, kind: 'heart' }, time);
+    sound.play({ friend: 'amigo', shadeCritter: 'coelhinho' }[friend.kind] || friend.kind);
+    return true;
+  }
+
+  function touchedLane(x, y) {
+    let best = null, bestGap = Infinity;
+    for (const o of [...objects, ...messList]) {
+      if (o.done || (o.kind !== 'leaf' && o.kind !== 'mess')) continue;
+      const z = zOf(distance, o.at);
+      if (z < .3 || z > .99) continue;
+      const p = window.dinoTrackPoint(w, h, z, o.lane);
+      const gap = Math.hypot(x - p.x, y - (p.y - (o.high ? HIGH_LEAF + 22 : 34) * p.scale * .8));
+      if (gap < Math.max(36, 40 * p.scale) && gap < bestGap) { best = o.lane; bestGap = gap; }
+    }
+    return best;
+  }
+
+  function tapOnTrail(clientX, clientY) {
+    if (state !== 'play') return;
+    const box = canvas.getBoundingClientRect();
+    const x = clientX - box.left, y = clientY - box.top;
+    // Com uma pedra logo à frente, o carinho também pula, para o toque nunca atrapalhar a corrida
+    if (touchSomeone(x, y)) { if (jumpHint) jump(); return; }
+    const target = touchedLane(x, y);
+    if (target !== null && target !== lane) goToLane(target);
+    else jump();
+  }
+
+  function sayHello(clientX, clientY) {
+    const box = canvas.getBoundingClientRect();
+    if (Math.abs(clientX - box.left - w * .5) > Math.max(90, w * .16) || clientY - box.top < h * .3) return;
+    const { category } = currentPlayer();
+    helloAt = idle;
+    sound.unlock();
+    sound.play(category === 'robo' ? 'suction' : category === 'family' ? 'carinho' : 'amigo');
+  }
+
+  function dropContact() {
+    clearTimeout(contact?.timer);
+    contact = null;
+  }
+
+  canvas.onpointerdown = e => {
+    if (state !== 'play' && state !== 'home') return;
+    if (contact && !contact.done) tapOnTrail(contact.startX, contact.startY);
+    dropContact();
+    const touch = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, moved: 0, done: false, swiped: false };
+    touch.timer = setTimeout(() => {
+      if (contact !== touch || touch.done || touch.moved > 10 || state !== 'play') return;
+      touch.done = true;
+      tapOnTrail(touch.startX, touch.startY);
+    }, HOLD_MS);
+    contact = touch;
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  };
+  canvas.onpointermove = e => {
+    if (!contact || contact.id !== e.pointerId || state !== 'play') return;
+    const dx = e.clientX - contact.x, dy = e.clientY - contact.y;
+    contact.moved = Math.max(contact.moved, Math.hypot(e.clientX - contact.startX, e.clientY - contact.startY));
+    const sideways = Math.abs(dx) >= (contact.swiped ? SWIPE_AGAIN : SWIPE) && Math.abs(dx) > Math.abs(dy);
+    const upwards = !contact.swiped && dy <= -SWIPE && Math.abs(dy) >= Math.abs(dx);
+    if (!sideways && !upwards) return;
+    if (sideways) steer(Math.sign(dx)); else jump();
+    contact.done = contact.swiped = true;
+    contact.x = e.clientX;
+    contact.y = e.clientY;
+  };
   canvas.onpointerup = e => {
     if (!contact || contact.id !== e.pointerId) return;
-    const dx = e.clientX - contact.x, dy = e.clientY - contact.y; contact = null;
-    if (Math.abs(dx) > 22 && Math.abs(dx) > Math.abs(dy)) steer(Math.sign(dx)); else jump();
+    const touch = contact;
+    dropContact();
+    if (state === 'home') sayHello(touch.startX, touch.startY);
+    else if (!touch.done) tapOnTrail(touch.startX, touch.startY);
   };
-  canvas.onpointercancel = () => { contact = null; };
+  canvas.onpointercancel = e => { if (contact?.id === e.pointerId) dropContact(); };
+  byId('world').addEventListener('contextmenu', e => e.preventDefault());
+
   const inputControl = window.dinoInput({
     left: acts.left,
     right: acts.right,
@@ -1050,7 +1322,8 @@
     get player() { return currentPlayer(); },
     get distance() { return distance; },
     get leaves() { return leaves; },
-    get cleanedCount() { return cleanedCount; }
+    get cleanedCount() { return cleanedCount; },
+    get butterflies() { return festa ? festa.butterflies : 0; }
   };
 
   const voiceLink = document.querySelector('.parent-voice-link');
@@ -1066,5 +1339,14 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); last = 0; } });
   window.addEventListener('blur', pause);
   window.addEventListener('resize', resize);
+  document.fonts?.ready?.then?.(measureLaunch);
+
+  // Guarda o jogo para brincar sem internet. Só nos endereços publicados; em casa, o servidor local serve sempre o arquivo novo.
+  if ('serviceWorker' in navigator && /\.(web\.app|firebaseapp\.com|github\.io)$/.test(location.hostname)) {
+    window.addEventListener('load', () => {
+      setTimeout(() => navigator.serviceWorker.register('sw.js').catch(() => {}), 2500);
+    });
+  }
+
   resize(); volumeUI(); motionUI(); syncSelectedPlayerUI(); status(); preloadPriorityAssets(); requestAnimationFrame(frame);
 })();

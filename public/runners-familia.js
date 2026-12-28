@@ -101,6 +101,19 @@
     'júlia': 'julia'
   };
 
+  // Onde as pernas de cada corpo se separam: [altura do corte a partir do pé, eixo entre as pernas],
+  // em fração da imagem. Quem usa saia ou vestido longo mexe só a parte abaixo da barra.
+  const LEGS = {
+    'mamae': [.35, .56], 'sereno': [.27, .50], 'papai': [.355, .56],
+    'vovo-erasmo': [.34, .56], 'vovo-wania': [.335, .55], 'vovo-humberto': [.33, .50], 'vovo-ines': [.335, .55],
+    'bisa': [.315, .505], 'dindo-rodolfo': [.36, .545], 'dinda-daiane': [.33, .51],
+    'tia-nika': [.22, .55], 'tia-wanessa': [.22, .55], 'tio-ulisses': [.36, .555], 'til-ilde': [.34, .56],
+    'tia-lela': [.34, .545], 'tio-bruno': [.31, .55], 'tia-paula': [.34, .55], 'tio-lucas': [.33, .56],
+    'tio-fabio': [.36, .56], 'tia-aline': [.125, .567], 'tio-ari': [.36, .56], 'primo-mario': [.32, .45],
+    'belinha': [.29, .533], 'prima-bia': [.345, .558], 'prima-valentina': [.33, .525], 'prima-isabela': [.36, .567],
+    'julia': [.36, .546], 'cora': [.28, .50]
+  };
+
   const BASE_PORTRAIT_H = 132;
   const BASE_RUNNER_H = 128;
   const FOOT_ANCHOR = 0.965;
@@ -494,6 +507,40 @@
     return true;
   }
 
+  // Passada: cada perna sobe atrás do corpo enquanto a outra apoia. O pé que está no chão fica em y = 0.
+  function strideOf(st) {
+    if (st.air > 0.001) {
+      const tuck = clamp(st.air / 0.6, 0, 1);
+      return [tuck * 0.72, tuck];
+    }
+    if (!st.phase || st.landing > 0) return [0, 0];
+    const swing = Math.sin(st.phase);
+    return [Math.max(0, swing), Math.max(0, -swing)];
+  }
+
+  function drawBody(ctx, img, w, h, legs, stride) {
+    const left = -w * 0.5, top = -h * FOOT_ANCHOR;
+    if (!legs || !(stride[0] > 0.001 || stride[1] > 0.001)) {
+      ctx.drawImage(img, left, top, w, h);
+      return;
+    }
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    const [hip, axis] = legs;
+    const cutY = Math.round(ih * (1 - hip)), cutX = Math.round(iw * axis);
+    const overlap = Math.round(ih * 0.012);
+    const kx = w / iw, ky = h / ih;
+    const reach = Math.min(0.30, 0.10 / hip * 0.9);
+    for (const [index, sx, sw] of [[0, 0, cutX], [1, cutX, iw - cutX]]) {
+      const lift = stride[index];
+      const legH = (ih - cutY) * ky;
+      // Metade do movimento encolhe a perna (joelho dobrando), metade a esconde atrás do corpo
+      const slide = legH * reach * 0.5 * lift, shrink = 1 - reach * 0.55 * lift;
+      ctx.drawImage(img, sx, cutY - overlap, sw, ih - cutY + overlap,
+        left + sx * kx, top + (cutY - overlap) * ky - slide, sw * kx, (legH + overlap * ky) * shrink);
+    }
+    ctx.drawImage(img, 0, 0, iw, cutY, left, top, w, cutY * ky);
+  }
+
   function drawRunner(ctx, x, y, s = 1, id = 'mamae', t = 0, jump = 0, laneVel = 0, opts = null) {
     const profile = getProfile(id);
     if (!profile.entry) return false;
@@ -546,7 +593,8 @@
 
     if (img) {
       const w = bodyH * (img.naturalWidth / img.naturalHeight);
-      ctx.drawImage(img, -w * 0.5, -bodyH * FOOT_ANCHOR, w, bodyH);
+      const still = Boolean(options && options.minimal) || !(Number(t) > 0);
+      drawBody(ctx, img, w, bodyH, LEGS[profile.id], still ? [0, 0] : strideOf(st));
     } else {
       drawFallbackSilhouette(ctx, profile, bodyH, false);
     }

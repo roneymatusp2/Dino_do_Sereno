@@ -16,6 +16,24 @@
     pause:  [[0, 440, .12], [.09, 330, .17]]
   };
 
+  // Folhas seguidas sobem esta escala pentatônica; qualquer sequência soa como melodia.
+  const LEAF_SCALE = [587.33, 659.26, 783.99, 880, 987.77, 1174.66, 1318.51, 1567.98];
+
+  // Surpresas do passeio: [início, hertz, duração, volume, deslize, timbre].
+  const gestures = {
+    boa:      [[0, 1174.66, .08, .07], [.055, 1567.98, .14, .06]],
+    festa:    [[0, 783.99, .16, .14], [.10, 987.77, .16, .13], [.20, 1174.66, .18, .12],
+               [.33, 783.99, .46, .10], [.33, 1174.66, .46, .09], [.33, 1567.98, .52, .09]],
+    arcoiris: [[0, 587.33, .13, .12], [.08, 659.26, .13, .12], [.16, 783.99, .13, .12], [.24, 880, .13, .11],
+               [.32, 987.77, .13, .11], [.40, 1174.66, .14, .10], [.48, 1318.51, .14, .10],
+               [.60, 783.99, .80, .09], [.60, 987.77, .80, .08], [.60, 1174.66, .85, .08], [.60, 1567.98, .90, .07]],
+    carinho:  [[0, 587.33, .11, .12], [.08, 739.99, .11, .12], [.16, 880, .24, .12]],
+    amigo:    [[0, 196, .17, .15, 1.42, 'triangle'], [.20, 261.63, .26, .15, 1.30, 'triangle']],
+    capivara: [[0, 698.46, .10, .10, 1.16], [.13, 830.61, .15, .10, 1.10]],
+    passaro:  [[0, 1864.66, .08, .055], [.13, 1760, .07, .05], [.23, 2489.02, .20, .06, .84]],
+    coelhinho: [[0, 987.77, .07, .09, 1.10], [.10, 1174.66, .10, .09, 1.10]]
+  };
+
   const GUITAR_ASSET = 'assets/audio/violao-do-mario.mp3';
   const STATIC_VOICE_MANIFEST = 'falas-manifest.json';
   const STATIC_VOICE_DIR = 'assets/audio/falas/';
@@ -63,6 +81,7 @@
   let statusRequest = null;
   let staticManifestRequest = null;
   const voiceBufferCache = new Map();
+  const preparingVoices = new Set();
   let lastVoiceSource = null;
   let lastVoiceClipId = null;
   const sounding = new Set();
@@ -158,6 +177,9 @@
       if (!context || context.state === 'closed') {
         const Audio = window.AudioContext || window.webkitAudioContext;
         if (!Audio) return;
+        // No iPhone e no iPad, a voz da família sai mesmo com o aparelho no silencioso;
+        // quem quer silêncio usa o botão de som do jogo.
+        try { if (window.navigator.audioSession) window.navigator.audioSession.type = 'playback'; } catch (_) {}
         context = new Audio();
 
         duckBus = context.createGain();
@@ -271,6 +293,23 @@
         }
       }
     } catch (_) { /* An interrupted route must never interrupt play. */ }
+  }
+
+  function playGesture(notes) {
+    if (muted || !context || !output) return;
+    if (context.state !== 'running' && !resumeRequest) return;
+    try {
+      const now = context.currentTime + .006;
+      for (const [offset, hz, duration, volume, glide = 0, shape = 'sine'] of notes) {
+        tone(now + offset, hz, duration, shape, volume, .012, glide);
+      }
+    } catch (_) { /* Audio must never interrupt play. */ }
+  }
+
+  function playLeaf(step) {
+    const n = Math.max(0, Math.min(LEAF_SCALE.length - 2, step | 0));
+    const volume = .17 - n * .009; // as notas agudas soam mais alto; o volume desce para equilibrar
+    playGesture([[0, LEAF_SCALE[n], .11, volume], [.07, LEAF_SCALE[n + 1], .18, volume]]);
   }
 
   function startGuitarBuffer(buffer) {
@@ -433,10 +472,18 @@
     } catch (_) {}
   }
 
-  function play(kind) {
+  function play(kind, step) {
     if (kind === 'pause') {
       stopVoice();
       stopGuitar();
+    }
+    if (kind === 'leaf' && Number.isInteger(step)) {
+      playLeaf(step);
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(gestures, kind)) {
+      playGesture(gestures[kind]);
+      return;
     }
     if (kind === 'guitar') {
       playGuitar();
@@ -553,6 +600,31 @@
     }
   }
 
+  function rememberVoice(id, buffer) {
+    voiceBufferCache.delete(id);
+    voiceBufferCache.set(id, buffer);
+    while (voiceBufferCache.size > 12) voiceBufferCache.delete(voiceBufferCache.keys().next().value);
+  }
+
+  // Busca e decodifica a próxima fala enquanto a pessoa ainda está longe, para a voz sair junto com o aceno.
+  async function prepareVoice(id) {
+    if (muted || typeof id !== 'string' || typeof window.fetch !== 'function') return;
+    if (!context || context.state === 'closed' || voiceBufferCache.has(id) || preparingVoices.has(id)) return;
+    const url = !STATIC_HOSTING && readyClips.has(id) ? '/api/narracao/audio/' + id
+      : staticReadyClips.has(id) ? STATIC_VOICE_DIR + id + '.mp3' : null;
+    if (!url) return;
+    preparingVoices.add(id);
+    const target = context;
+    try {
+      const response = await window.fetch(url);
+      if (!response.ok) return;
+      const buffer = await target.decodeAudioData(await response.arrayBuffer());
+      if (target === context) rememberVoice(id, buffer);
+    } catch (_) { /* speak() tenta de novo na hora certa. */ } finally {
+      preparingVoices.delete(id);
+    }
+  }
+
   async function fetchAndDecodeVoice(url, cacheMode, version, request) {
     const response = await window.fetch(url, { signal: request.signal, cache: cacheMode });
     if (!response.ok) return null;
@@ -631,7 +703,7 @@
           const buffer = await fetchAndDecodeVoice(candidate.url, candidate.cache, version, request);
           if (version !== sceneVersion) return;
           if (!buffer) continue;
-          voiceBufferCache.set(id, buffer);
+          rememberVoice(id, buffer);
           if (!request.signal.aborted && startVoiceBuffer(buffer, version, candidate.kind, id)) {
             return;
           }
@@ -707,6 +779,8 @@
     stopGuitar,
     preloadGuitar,
     speak,
+    prepareVoice,
+    isSpeaking: () => voiceActive,
     stopVoice,
     getAudioState
   };

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile, readdir, writeFile, mkdir, copyFile} from 'node:fs/promises';
+import {listaOffline} from './lista-offline.mjs';
 
 const textTypes = {
   html: 'text/html; charset=utf-8',
@@ -107,7 +108,15 @@ async function syncVoiceManifest() {
   }
 }
 
+// O jogo sem internet usa esta lista; ela acompanha os arquivos de public/ e vai no commit.
+async function syncOfflineList() {
+  const next = await listaOffline('public');
+  const existing = await readFile('public/offline.json', 'utf8').catch(() => null);
+  if (existing !== next) await writeFile('public/offline.json', next, 'utf8');
+}
+
 await syncVoiceManifest();
+await syncOfflineList();
 await walkPublic('public');
 assert(totalBinaryBytes <= MAX_TOTAL_BINARY_BYTES,
   `Total de assets binários excede limite (${totalBinaryBytes} > ${MAX_TOTAL_BINARY_BYTES}).`);

@@ -1,6 +1,12 @@
 # Dino do Sereno
 
-O dinossaurinho corre sozinho por uma trilha de três faixas. Sereno pode mudar de lado, pular obstáculos, colher folhas e encontrar a família. O álbum reúne as 24 cenas.
+O personagem corre sozinho por uma trilha de três faixas. Sereno pode mudar de lado, pular obstáculos, colher folhas e encontrar a família. Dá para brincar com quatro dinossauros, 28 pessoas da família ou o robô aspirador. O álbum reúne as 34 cenas.
+
+## Jogar no celular ou no tablet
+
+Abra <https://serenodinossauro.web.app/> e toque em **Jogar**. O endereço <https://roneymatusp2.github.io/Dino_do_Sereno/> tem a mesma versão.
+
+Para jogar em tela cheia, use **Adicionar à Tela de Início** no menu de compartilhar do Safari, ou **Instalar app** no Chrome. O jogo se guarda no aparelho e abre também sem conexão. Na primeira vez, abra pelo ícone com internet e deixe a tela inicial aberta por um minuto.
 
 ## Jogar no computador
 
@@ -13,31 +19,44 @@ O dinossaurinho corre sozinho por uma trilha de três faixas. Sereno pode mudar 
 
 3. Abra <http://127.0.0.1:4173/> no navegador e toque em **Jogar**. O comando compila a cópia local e inicia o servidor no computador. Use **Ctrl+C** no terminal para encerrar.
 
-O jogo usa apenas os arquivos do pacote. Para testar mudanças nos desenhos, na mecânica ou nas falas, salve os arquivos, reinicie o servidor e recarregue a página. No iPad, abra a versão publicada no Safari: <https://dino-do-sereno-trilha.jubilantcapybara1.chatgpt.site/>.
+O jogo usa apenas os arquivos do pacote. Para testar mudanças nos desenhos, na mecânica ou nas falas, salve os arquivos, reinicie o servidor e recarregue a página.
 
 ## Comandos
 
 | Ação | Tela | Controle PlayStation | Teclado |
 | --- | --- | --- | --- |
 | Começar | Jogar | ✕ | Espaço |
-| Mudar de faixa | Setas laterais | Direcional ou analógico esquerdo | ← e → ou A e D |
-| Pular | Pular ou toque na pista | ✕ | Espaço ou ↑ |
+| Mudar de faixa | Setas, arrastar para o lado ou tocar numa folha | Direcional ou analógico esquerdo | ← e → ou A e D |
+| Pular | Pular, tocar na pista ou arrastar para cima | ✕ | Espaço ou ↑ |
+| Fazer carinho | Tocar em quem está na beira da trilha | | |
 | Pausar e continuar | Pausar / Continuar | Options | P ou Esc |
 | Ver a família | Botão do álbum | △ | Navegue até o botão do álbum com Tab |
 
+O botão **Pular** acende quando há uma pedra ou um tronco logo à frente. No álbum, tocar na foto repete a fala e arrastar vira a página.
+
 Em **Pausa na trilha**, ligue **Movimento mínimo** para jogar com menos animação.
+
+## Surpresas do passeio
+
+- Folhas seguidas formam uma melodia. As folhas no alto dos obstáculos são colhidas com um pulo.
+- A cada 10 folhas, o personagem dá pulinhos e ganha uma borboleta, até cinco. A cada 50, aparece um arco-íris. A limpeza do robô tem contagem própria, com as mesmas festas.
+- A paisagem muda no caminho: campo, lago, noite de lua, Natal, Carnaval, ipês, dinossauros amigos, capivaras, coelhinhos e um passarinho. Os animais e os dinossauros respondem ao toque.
 
 ## Onde editar
 
 | Pasta ou arquivo | Conteúdo |
 | --- | --- |
-| `public/game.js`, `track.js`, `input.js` | Corrida, cenário, toque, teclado e controle |
-| `public/art.js`, `people.js`, `parentes.js`, `casais.js`, `encontros.js` | Desenhos do dinossaurinho, gatinhos e familiares no Canvas |
-| `public/cast.js`, `album.js` | Elenco, legendas, retratos e álbum |
+| `public/game.js`, `track.js`, `input.js` | Corrida, pista, toque, teclado e controle |
+| `public/world-journey.js` | Paisagens, lago, festas, animais e dinossauros amigos |
+| `public/festa.js` | Melodia das folhas, borboletas, arco-íris e corações |
+| `public/roster.js`, `runners-familia.js`, `robo-aspirador.js`, `picker-ui.js` | Quem pode jogar, corrida da família, robô e tela de escolha |
+| `public/art.js`, `dinos.js`, `cats-props.js`, `people.js`, `parentes.js`, `casais.js`, `encontros.js`, `novos-parentes.js` | Desenhos dos dinossauros, gatinhos e familiares no Canvas |
+| `public/cast.js`, `album.js`, `album-bg.js` | Elenco, legendas, retratos e álbum |
 | `public/sound.js` | Efeitos do jogo, reprodução de MP3 e leitura do roteiro pelo aparelho |
 | `public/index.html`, `style.css`, `album.css`, `icon.svg` | Tela principal, estilos e ícone |
+| `public/manifest.json`, `sw.js`, `offline.json` | Instalação no aparelho e jogo sem internet |
 | `public/vozes.html`, `vozes.js`, `vozes.css` | Página das gravações |
-| `worker/falas.mjs` | Textos das 24 cenas em português do Brasil |
+| `worker/falas.mjs` | Textos das 34 cenas em português do Brasil |
 | `worker/narracao.mjs`, `index.mjs` | API de narração, armazenamento e publicação dos arquivos |
 | `scripts/` | Compilação e servidor local |
 | `.openai/hosting.json` | Configuração de hospedagem do projeto atual |
@@ -45,11 +64,11 @@ Em **Pausa na trilha**, ligue **Movimento mínimo** para jogar com menos animaç
 
 ## Narração
 
-Esta cópia inclui os 24 roteiros. A narração local usa a voz em português oferecida pelo navegador. A disponibilidade dessa voz depende do aparelho.
+As 34 falas gravadas ficam em `public/assets/audio/falas/` e seguem junto na publicação. Se faltar uma gravação, o jogo usa a voz em português do navegador, quando o aparelho tiver uma.
 
-O servidor local reconhece arquivos de `audio/corr-01.mp3` a `audio/corr-24.mp3`, na ordem de `worker/falas.mjs`. Reinicie o servidor depois de acrescentar uma gravação. Para ouvir a primeira, abra <http://127.0.0.1:4173/vozes>.
+O servidor local também reconhece arquivos de `audio/corr-01.mp3` a `audio/corr-34.mp3`, na ordem de `worker/falas.mjs`. Reinicie o servidor depois de acrescentar uma gravação. Para ouvir a primeira, abra <http://127.0.0.1:4173/vozes>.
 
-Na hospedagem, os MP3 ficam no armazenamento R2 com a vinculação `BUCKET`. O servidor usa `ELEVENLABS_API_KEY` como segredo para gerar a narração. O proprietário autorizado pode escolher a voz em `/vozes`. O Worker usa o segredo `DINO_VOICE_OWNER_EMAIL` para identificar essa conta pelo login do Sites. Configure os valores no painel da hospedagem.
+Na hospedagem do Sites, os MP3 ficam no armazenamento R2 com a vinculação `BUCKET`. O servidor usa `ELEVENLABS_API_KEY` como segredo para gerar a narração. O proprietário autorizado pode escolher a voz em `/vozes`. O Worker usa o segredo `DINO_VOICE_OWNER_EMAIL` para identificar essa conta pelo login do Sites. Configure os valores no painel da hospedagem.
 
 ### Gerar as falas com Zozo no seu computador
 
@@ -64,3 +83,10 @@ Se a conexão cair depois de um pedido, o script preserva a reserva da cena na p
 ## Compilar só o jogo
 
 Execute `node scripts/build.mjs` na raiz do projeto para reconstruir `dist/server/index.js` e `dist/.openai/hosting.json`. A pasta `public/` contém todos os desenhos e recursos gráficos utilizados em tempo de execução.
+
+## Publicar
+
+1. Execute `node scripts/build.mjs`. Além de compilar, ele atualiza `public/falas-manifest.json` e `public/offline.json`, a lista do jogo sem internet.
+2. Faça o commit e envie para a branch `main`. O GitHub Actions publica a pasta `public/` no Firebase Hosting e no GitHub Pages.
+
+Imagens e áudios em `public/assets/` ficam um ano no cache dos aparelhos. Ao trocar o conteúdo de um arquivo que já foi publicado, dê a ele um nome novo.

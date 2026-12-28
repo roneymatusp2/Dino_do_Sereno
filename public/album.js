@@ -36,7 +36,7 @@
   const dialog = document.createElement('dialog');
   dialog.className = 'album-overlay';
   dialog.setAttribute('aria-labelledby', 'album-title');
-  dialog.innerHTML = '<article class="album-card"><header class="album-heading"><h2 id="album-title">Álbum da turma</h2></header><figure class="album-picture"><canvas width="600" height="400" aria-hidden="true"></canvas><figcaption aria-live="polite" aria-atomic="true"><strong></strong><small></small></figcaption><p class="album-note" hidden></p></figure><nav class="album-turn" aria-label="Páginas do álbum"></nav></article>';
+  dialog.innerHTML = '<article class="album-card"><header class="album-heading"><h2 id="album-title">Álbum da turma</h2></header><figure class="album-picture"><canvas width="1200" height="800" role="img" aria-label="Retrato. Toque para ouvir de novo"></canvas><figcaption aria-live="polite" aria-atomic="true"><strong></strong><small></small></figcaption><p class="album-note" hidden></p></figure><nav class="album-turn" aria-label="Páginas do álbum"></nav></article>';
   const closeButton = button('Fechar álbum', '', 'M6 6l12 12M18 6 6 18', 'album-close');
   const previous = button('Página anterior', '', 'm14.5 5-7 7 7 7', 'album-arrow');
   const next = button('Próxima página', '', 'm9.5 5 7 7-7 7', 'album-arrow');
@@ -65,6 +65,8 @@
   dialog.querySelector('nav').append(previous, chooser, next);
   document.body.append(dialog);
 
+  // A cena é desenhada em 600x400 unidades, com o dobro de pixels para ficar nítida no tablet
+  const SCENE_W = 600, SCENE_H = 400;
   let page = 0, opener = null, repaintQueued = false;
   let strumRaf = 0, strumStart = 0;
   const canvas = dialog.querySelector('canvas'), ctx = canvas.getContext('2d');
@@ -150,7 +152,8 @@
     }
     canvas.classList.toggle('is-musical', isMusica);
 
-    const w = 600, h = 400;
+    const w = SCENE_W, h = SCENE_H;
+    ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
     ctx.clearRect(0, 0, w, h);
     const customBg = window.SerenoAlbumBg && typeof window.SerenoAlbumBg.draw === 'function'
       ? window.SerenoAlbumBg.draw(ctx, w, h, member, page)
@@ -222,7 +225,30 @@
         window.DinoSound.stopGuitar?.();
       }
       window.DinoSound.speak(member.albumNote || member.albumTitle || member.name, member.clipId);
+      window.DinoSound.prepareVoice?.(entries[(page + 1) % entries.length].clipId);
     }
+  }
+
+  // Movimento curto da foto: 'hello' ao toque, 'next' e 'prev' ao virar a página
+  function stillPhoto() { canvas.classList.remove('is-hello', 'is-next', 'is-prev'); }
+  canvas.addEventListener('animationend', stillPhoto);
+
+  function movePhoto(kind) {
+    stillPhoto();
+    if (document.body.dataset.motion === 'minimo') return;
+    void canvas.offsetWidth;
+    canvas.classList.add('is-' + kind);
+  }
+
+  // Tocar na foto chama a pessoa de novo: ela fala outra vez ou toca o violão
+  function callAgain() {
+    const member = currentMember();
+    if (!active() || !member) return;
+    movePhoto('hello');
+    if (isMusicaPage()) { playAlbumGuitar(); return; }
+    window.DinoSound.unlock();
+    window.DinoSound.play('carinho');
+    window.DinoSound.speak(member.albumNote || member.albumTitle || member.name, member.clipId);
   }
 
   function paint() {
@@ -270,6 +296,7 @@
       return option;
     }));
     page = 0;
+    stillPhoto();
     paint();
     dialog.showModal();
     closeButton.focus({ preventScroll: true });
@@ -290,6 +317,7 @@
     if (!active() || !direction) return;
     page += Math.sign(direction);
     paint();
+    movePhoto(direction > 0 ? 'next' : 'prev');
   }
 
   dialog.addEventListener('close', () => {
@@ -316,18 +344,21 @@
     playAlbumGuitar();
   };
 
-  canvas.addEventListener('click', e => {
-    if (!active() || !isMusicaPage()) return;
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const cx = ((e.clientX - rect.left) / rect.width) * canvas.width;
-    const cy = ((e.clientY - rect.top) / rect.height) * canvas.height;
-    // Primo Mário and his pink guitar occupy the left-center portrait area.
-    if (cx >= 70 && cx <= 380 && cy >= 70 && cy <= 370) {
-      guitarButton.focus({ preventScroll: true });
-      playAlbumGuitar();
-    }
+  // Arrastar a foto para o lado vira a página; um toque chama a pessoa de novo
+  let touch = null;
+  canvas.addEventListener('pointerdown', e => {
+    touch = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
   });
+  canvas.addEventListener('pointerup', e => {
+    if (!touch || touch.id !== e.pointerId) return;
+    const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
+    touch = null;
+    if (Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+    else if (Math.hypot(dx, dy) < 24) callAgain();
+  });
+  canvas.addEventListener('pointercancel', () => { touch = null; });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
 
   closeButton.onclick = close;
   select.onchange = () => {
