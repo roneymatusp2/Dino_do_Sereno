@@ -163,10 +163,7 @@
       selectedDino = entry.id;
       try { window.SerenoDinos?.preload?.(entry.id); } catch (_) {}
     } else if (entry.category === 'family') {
-      const preloadPaths = [entry.portrait, entry.body].filter(Boolean);
-      if (preloadPaths.length) {
-        try { window.SerenoAssets?.preload?.(preloadPaths); } catch (_) {}
-      }
+      try { window.SerenoFamilyRunners?.preload?.(entry.id); } catch (_) {}
     } else if (entry.category === 'robo') {
       try { window.SerenoRobo?.preload?.(); } catch (_) {}
       try { window.SerenoAssets?.preload?.(['assets/gatos/aspirador.webp']); } catch (_) {}

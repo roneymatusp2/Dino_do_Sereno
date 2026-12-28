@@ -1,17 +1,21 @@
 /* Playable gouache family runners for Dino do Sereno.
  * Exposes window.SerenoFamilyRunners so ANY of the 28 identified family members
  * can run, change lanes, jump and land along the trail with age-adapted locomotion
- * (toddler, kid, adult, elder), grounded feet at y = 0, crisp face/hair/glasses
- * readability in motion, 60Hz/120Hz-safe landing cushion, 100% freeze at t === 0
- * or Minimal Motion, and instant Canvas fallback before WebP decodes. */
+ * (toddler, kid, adult, elder), grounded feet at y = 0, 60Hz/120Hz-safe landing
+ * cushion, 100% freeze at t === 0 or Minimal Motion, and instant Canvas fallback
+ * before WebP decodes.
+ * drawPortrait shows the face (home, picker, album); drawRunner shows the same person
+ * from behind, facing where the trail goes, after a quick half-turn at the start. */
 (() => {
   'use strict';
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
+  // plant: how long both feet stay near the ground between steps (0 = never, 1 = always)
   const GAIT_PROFILES = {
     toddler: {
       cadence: 9.2,
+      plant: 0.30,
       bounceY: 5.2,
       rockAngle: 0.072,
       squashX: 0.036,
@@ -21,7 +25,8 @@
       defaultHeight: 0.78
     },
     kid: {
-      cadence: 8.2,
+      cadence: 8.4,
+      plant: 0.32,
       bounceY: 6.2,
       rockAngle: 0.052,
       squashX: 0.032,
@@ -31,7 +36,8 @@
       defaultHeight: 0.86
     },
     adult: {
-      cadence: 7.2,
+      cadence: 7.7,
+      plant: 0.36,
       bounceY: 4.5,
       rockAngle: 0.036,
       squashX: 0.026,
@@ -41,7 +47,8 @@
       defaultHeight: 1.00
     },
     elder: {
-      cadence: 5.5,
+      cadence: 6.5,
+      plant: 0.50,
       bounceY: 2.6,
       rockAngle: 0.024,
       squashX: 0.018,
@@ -101,21 +108,46 @@
     'júlia': 'julia'
   };
 
-  // Onde as pernas de cada corpo se separam: [altura do corte a partir do pé, eixo entre as pernas],
-  // em fração da imagem. Quem usa saia ou vestido longo mexe só a parte abaixo da barra.
-  const LEGS = {
-    'mamae': [.35, .56], 'sereno': [.27, .50], 'papai': [.355, .56],
-    'vovo-erasmo': [.34, .56], 'vovo-wania': [.335, .55], 'vovo-humberto': [.33, .50], 'vovo-ines': [.335, .55],
-    'bisa': [.315, .505], 'dindo-rodolfo': [.36, .545], 'dinda-daiane': [.33, .51],
-    'tia-nika': [.22, .55], 'tia-wanessa': [.22, .55], 'tio-ulisses': [.36, .555], 'til-ilde': [.34, .56],
-    'tia-lela': [.34, .545], 'tio-bruno': [.31, .55], 'tia-paula': [.34, .55], 'tio-lucas': [.33, .56],
-    'tio-fabio': [.36, .56], 'tia-aline': [.125, .567], 'tio-ari': [.36, .56], 'primo-mario': [.32, .45],
-    'belinha': [.29, .533], 'prima-bia': [.345, .558], 'prima-valentina': [.33, .525], 'prima-isabela': [.36, .567],
-    'julia': [.36, .546], 'cora': [.28, .50]
+  // Na trilha a pessoa é vista de costas, indo para onde a trilha vai, como os dinossauros.
+  // Cada folha (assets/familia-costas/<id>.webp) traz as poses lado a lado, todas na mesma escala: em pé (apoio),
+  // um passo (passada), o outro passo (outra), os dois pés perto do chão entre os passos (meio) e o pulo.
+  // alto: altura da pessoa em pé; cada pose: [x, largura, eixo do corpo, linha do chão], em pixels da folha.
+  const BACKS = {
+    'mamae':           { alto: 455, apoio: [0, 157, 78.2, 516], passada: [157, 167, 82.2, 516.2], outra: [324, 179, 89.7, 516.4], meio: [503, 170, 84.7, 516.5], pulo: [673, 281, 141.5, 516.1] },
+    'sereno':          { alto: 355, apoio: [0, 160, 80.2, 361], passada: [160, 164, 81.6, 361.5], outra: [324, 171, 85, 361.3], meio: [495, 161, 78.6, 361.1], pulo: [656, 225, 114.5, 361.1] },
+    'papai':           { alto: 470, apoio: [0, 170, 84.4, 559], passada: [170, 192, 97.8, 559.2], outra: [362, 195, 96.9, 559], meio: [557, 201, 100.4, 559.6], pulo: [758, 313, 155.8, 559.4] },
+    'vovo-erasmo':     { alto: 464, apoio: [0, 172, 86, 506], passada: [172, 191, 86.4, 505.9], outra: [363, 201, 103.8, 506.5], meio: [564, 196, 97, 506.1], pulo: [760, 285, 141.5, 506.3] },
+    'vovo-wania':      { alto: 441, apoio: [0, 149, 73.2, 526], passada: [149, 157, 75.3, 525.6], outra: [306, 161, 78.8, 525.7], meio: [467, 158, 75.5, 525.8], pulo: [625, 281, 136.6, 525.8] },
+    'vovo-humberto':   { alto: 464, apoio: [0, 168, 83, 546], passada: [168, 196, 98.3, 546.2], outra: [364, 197, 99.1, 546.4], meio: [561, 191, 91.9, 545.9], pulo: [752, 311, 154.3, 546.3] },
+    'vovo-ines':       { alto: 437, apoio: [0, 148, 72.8, 524.4], passada: [148, 161, 80.6, 524.9], outra: [309, 162, 80.2, 524.3], meio: [471, 161, 80, 525], pulo: [632, 271, 134.6, 524.7] },
+    'bisa':            { alto: 428, apoio: [0, 145, 73.5, 485], passada: [145, 169, 83, 484.9], outra: [314, 155, 76.4, 484.2], meio: [469, 166, 82.1, 484.3], pulo: [635, 263, 131, 484.6] },
+    'dindo-rodolfo':   { alto: 464, apoio: [0, 173, 85.9, 525], passada: [173, 208, 102.5, 525.3], outra: [381, 204, 102.3, 525.5], meio: [585, 206, 102.6, 525.1], pulo: [791, 295, 146.9, 525.3] },
+    'dinda-daiane':    { alto: 446, apoio: [0, 160, 79.4, 518], passada: [160, 156, 78.6, 518.1], outra: [316, 159, 79.5, 517.8], meio: [475, 158, 79.1, 517.5], pulo: [633, 295, 146.7, 517.9] },
+    'tia-wanessa':     { alto: 446, apoio: [0, 152, 75.1, 502], passada: [152, 166, 78, 502.3], outra: [318, 168, 85.3, 502.4], meio: [486, 176, 82.1, 502.3], pulo: [662, 266, 131.5, 501.9] },
+    'tia-nika':        { alto: 446, apoio: [0, 155, 74.6, 536.4], passada: [155, 165, 77, 535.5], outra: [320, 168, 84.3, 535.6], meio: [488, 167, 80.6, 535.7], pulo: [655, 281, 137.3, 535.9] },
+    'tio-ulisses':     { alto: 469, apoio: [0, 179, 88.2, 517], passada: [179, 194, 96.8, 517.1], outra: [373, 207, 102.3, 517.3], meio: [580, 207, 99.4, 517.3], pulo: [787, 299, 149.3, 517.4] },
+    'til-ilde':        { alto: 464, apoio: [0, 196, 98.5, 522], passada: [196, 239, 115.3, 522.1], outra: [435, 233, 120.3, 522], meio: [668, 217, 107.9, 522.3], pulo: [885, 318, 159.1, 522.3] },
+    'tia-lela':        { alto: 437, apoio: [0, 165, 82.9, 508.4], passada: [165, 190, 93.3, 508.3], outra: [355, 195, 98.4, 508.9], meio: [550, 194, 95.4, 508.3], pulo: [744, 292, 146.1, 508.7] },
+    'tio-bruno':       { alto: 469, apoio: [0, 172, 86.3, 574], passada: [172, 186, 91.1, 574], outra: [358, 191, 97.8, 574.2], meio: [549, 191, 95.5, 574.7], pulo: [740, 317, 158.3, 574.4] },
+    'tia-paula':       { alto: 437, apoio: [0, 143, 70.6, 523], passada: [143, 156, 75.9, 522.3], outra: [299, 147, 69.1, 522.5], meio: [446, 144, 71.4, 522.4], pulo: [590, 272, 134.2, 522.7] },
+    'tio-lucas':       { alto: 469, apoio: [0, 166, 82.7, 553], passada: [166, 183, 89.4, 553.8], outra: [349, 187, 95.7, 553.2], meio: [536, 187, 92.7, 553.1], pulo: [723, 303, 151, 553.4] },
+    'tio-fabio':       { alto: 470, apoio: [0, 169, 83.9, 567.4], passada: [169, 197, 95.8, 567.3], outra: [366, 188, 96.4, 567.6], meio: [554, 199, 98.7, 567.1], pulo: [753, 311, 155.4, 567.4] },
+    'tia-aline':       { alto: 450, apoio: [0, 154, 76.7, 535], passada: [154, 188, 84.8, 535.2], outra: [342, 191, 104, 535.4], meio: [533, 170, 76.4, 535.3], pulo: [703, 290, 143.2, 535] },
+    'tio-ari':         { alto: 464, apoio: [0, 173, 85.6, 535], passada: [173, 196, 96.4, 535.5], outra: [369, 193, 94.7, 534.9], meio: [562, 196, 94.9, 535.1], pulo: [758, 300, 149.7, 535.3] },
+    'primo-mario':     { alto: 460, apoio: [0, 186, 101.7, 554], passada: [186, 187, 99.2, 553.9], outra: [373, 193, 100.1, 554.4], meio: [566, 192, 100.3, 554.1], pulo: [758, 298, 152.6, 554.2] },
+    'belinha':         { alto: 382, apoio: [0, 121, 60.1, 407], passada: [121, 142, 73, 406.6], outra: [263, 137, 67.2, 406.9], meio: [400, 135, 67.3, 406.6], pulo: [535, 205, 101.2, 406.6] },
+    'prima-bia':       { alto: 437, apoio: [0, 156, 79.5, 524], passada: [156, 184, 91.6, 523.5], outra: [340, 174, 85.5, 524.1], meio: [514, 175, 88.6, 523.6], pulo: [689, 285, 140, 523.7] },
+    'prima-valentina': { alto: 355, apoio: [0, 119, 59.3, 386], passada: [119, 143, 72.8, 386.1], outra: [262, 139, 67.7, 386.4], meio: [401, 143, 70, 385.8], pulo: [544, 205, 101.8, 386.1] },
+    'prima-isabela':   { alto: 391, apoio: [0, 131, 64.9, 438], passada: [131, 161, 80.6, 438], outra: [292, 159, 76.8, 438.1], meio: [451, 166, 82, 438.2], pulo: [617, 249, 124.2, 437.8] },
+    'julia':           { alto: 450, apoio: [0, 142, 68.3, 509], passada: [142, 157, 75.8, 509.2], outra: [299, 163, 83.9, 508.8], meio: [462, 165, 82.6, 508.8], pulo: [627, 279, 141.5, 509] },
+    'cora':            { alto: 346, apoio: [0, 154, 75.9, 355], passada: [154, 159, 80.5, 355], outra: [313, 159, 82.4, 354.9], meio: [472, 155, 78.8, 355.3], pulo: [627, 237, 118, 354.9] }
   };
+  const backPath = id => 'assets/familia-costas/' + id + '.webp';
 
   const BASE_PORTRAIT_H = 132;
   const BASE_RUNNER_H = 128;
+  const BODY_SHARE = 356 / 380;   // quanto da altura da imagem de frente é a pessoa, da cabeça aos pés
+  const TURN_TIME = 0.5;          // meia-volta da saída, em segundos
   const FOOT_ANCHOR = 0.965;
   const SETTLE_DUR = 0.135;
 
@@ -198,6 +230,7 @@
       if (entry) {
         if (entry.portrait) paths.add(entry.portrait);
         if (entry.body) paths.add(entry.body);
+        if (BACKS[entry.id]) paths.add(backPath(entry.id));
       }
     } else {
       const roster = typeof window !== 'undefined' ? window.SerenoRoster : null;
@@ -238,7 +271,7 @@
     const key = profile.id || 'default';
     let tr = jumpTracker.get(key);
     if (!tr) {
-      tr = { lastAir: 0, wasAirborne: false, falling: false, landStart: -1, landUntil: 0, lastT: 0 };
+      tr = { lastAir: 0, wasAirborne: false, falling: false, landStart: -1, landUntil: 0, lastT: 0, turnAt: 0 };
       jumpTracker.set(key, tr);
     }
 
@@ -248,6 +281,7 @@
       tr.wasAirborne = false;
       tr.falling = false;
       tr.lastAir = 0;
+      tr.turnAt = 0;
     }
 
     if (minimal || time === 0) {
@@ -353,7 +387,7 @@
     const contact = (1 - stepArc) * (1 - stepArc);
     const sx = 1 + contact * g.squashX;
     const sy = 1 - contact * g.squashY;
-    const angle = sSin * g.rockAngle + bank;
+    const angle = bank - sSin * g.rockAngle; // lean over the foot that carries the weight
 
     // Alternating left & right trail dust puffs emitted on each footstrike
     const halfCycle = (phase / Math.PI) % 2;
@@ -507,38 +541,16 @@
     return true;
   }
 
-  // Passada: cada perna sobe atrás do corpo enquanto a outra apoia. O pé que está no chão fica em y = 0.
-  function strideOf(st) {
-    if (st.air > 0.001) {
-      const tuck = clamp(st.air / 0.6, 0, 1);
-      return [tuck * 0.72, tuck];
-    }
-    if (!st.phase || st.landing > 0) return [0, 0];
+  function drawBack(ctx, img, sheet, st, tall, plant) {
     const swing = Math.sin(st.phase);
-    return [Math.max(0, swing), Math.max(0, -swing)];
-  }
-
-  function drawBody(ctx, img, w, h, legs, stride) {
-    const left = -w * 0.5, top = -h * FOOT_ANCHOR;
-    if (!legs || !(stride[0] > 0.001 || stride[1] > 0.001)) {
-      ctx.drawImage(img, left, top, w, h);
-      return;
-    }
-    const iw = img.naturalWidth, ih = img.naturalHeight;
-    const [hip, axis] = legs;
-    const cutY = Math.round(ih * (1 - hip)), cutX = Math.round(iw * axis);
-    const overlap = Math.round(ih * 0.012);
-    const kx = w / iw, ky = h / ih;
-    const reach = Math.min(0.30, 0.10 / hip * 0.9);
-    for (const [index, sx, sw] of [[0, 0, cutX], [1, cutX, iw - cutX]]) {
-      const lift = stride[index];
-      const legH = (ih - cutY) * ky;
-      // Metade do movimento encolhe a perna (joelho dobrando), metade a esconde atrás do corpo
-      const slide = legH * reach * 0.5 * lift, shrink = 1 - reach * 0.55 * lift;
-      ctx.drawImage(img, sx, cutY - overlap, sw, ih - cutY + overlap,
-        left + sx * kx, top + (cutY - overlap) * ky - slide, sw * kx, (legH + overlap * ky) * shrink);
-    }
-    ctx.drawImage(img, 0, 0, iw, cutY, left, top, w, cutY * ky);
+    // No Movimento mínimo a pessoa fica em pé e só muda de pose para pular
+    const pose = st.air > 0.3 ? sheet.pulo
+      : !st.phase ? sheet.apoio
+        : st.landing > 0 || st.air <= 0.001 && Math.abs(swing) < plant ? sheet.meio
+          : swing > 0 ? sheet.passada : sheet.outra;
+    const [sx, sw, axis, ground] = pose;
+    const k = tall / sheet.alto, h = img.naturalHeight;
+    ctx.drawImage(img, sx, 0, sw, h, -axis * k, -ground * k, sw * k, h * k);
   }
 
   function drawRunner(ctx, x, y, s = 1, id = 'mamae', t = 0, jump = 0, laneVel = 0, opts = null) {
@@ -556,7 +568,9 @@
 
     const st = computeState(profile.id, t, jump, vel, options);
     const bodyH = BASE_RUNNER_H * profile.heightScale;
-    const img = getSprite(profile.entry.body) || getSprite(profile.entry.fallbackBody);
+    const front = getSprite(profile.entry.body) || getSprite(profile.entry.fallbackBody);
+    const sheet = BACKS[profile.id];
+    const back = sheet ? getSprite(backPath(profile.id)) : null;
 
     ctx.save();
     ctx.translate(x, y);
@@ -591,10 +605,17 @@
     ctx.rotate(st.angle);
     ctx.scale(st.sx, st.sy);
 
-    if (img) {
-      const w = bodyH * (img.naturalWidth / img.naturalHeight);
-      const still = Boolean(options && options.minimal) || !(Number(t) > 0);
-      drawBody(ctx, img, w, bodyH, LEGS[profile.id], still ? [0, 0] : strideOf(st));
+    // Na saída, quem olhava para nós na abertura dá meia-volta e segue pela trilha.
+    // Se a imagem de costas ainda não chegou, a meia-volta espera por ela.
+    const time = Math.max(0, Number(t) || 0), tr = jumpTracker.get(profile.id);
+    if (!back) tr.turnAt = time;
+    const turn = !front || options && options.minimal ? 1 : clamp((time - tr.turnAt) / TURN_TIME, 0, 1);
+    if (back && turn < 1) ctx.scale(Math.max(0.04, Math.abs(Math.cos(turn * Math.PI))), 1);
+    if (back && turn >= 0.5) {
+      drawBack(ctx, back, sheet, st, bodyH * BODY_SHARE, profile.gait.plant);
+    } else if (front) {
+      const w = bodyH * (front.naturalWidth / front.naturalHeight);
+      ctx.drawImage(front, -w * 0.5, -bodyH * FOOT_ANCHOR, w, bodyH);
     } else {
       drawFallbackSilhouette(ctx, profile, bodyH, false);
     }

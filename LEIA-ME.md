@@ -68,6 +68,7 @@ Estrelas, filhotes e figurinhas ficam guardados no navegador do aparelho. Cada e
 | `public/surpresas.js` | Desenhos de bolhas, poças, cogumelos, frutas, ovos, filhotes e figurinhas |
 | `public/painel.js`, `caderno.js`, `caderno.css` | Cartão da missão e caderno de figurinhas |
 | `public/roster.js`, `runners-familia.js`, `robo-aspirador.js`, `picker-ui.js` | Quem pode jogar, corrida da família, robô e tela de escolha |
+| `public/assets/familia-costas/` | As 28 pessoas vistas de costas, uma folha por pessoa: em pé, os dois passos, o meio do passo e o pulo. As medidas de cada folha ficam em `BACKS`, no `runners-familia.js` |
 | `public/art.js`, `dinos.js`, `cats-props.js`, `people.js`, `parentes.js`, `casais.js`, `encontros.js`, `novos-parentes.js` | Desenhos dos dinossauros, gatinhos e familiares no Canvas |
 | `public/cast.js`, `album.js`, `album-bg.js` | Elenco, legendas, retratos e álbum |
 | `public/sound.js` | Efeitos do jogo, reprodução de MP3 e leitura do roteiro pelo aparelho |
