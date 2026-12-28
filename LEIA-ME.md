@@ -1,6 +1,6 @@
 # Dino do Sereno
 
-O personagem corre sozinho por uma trilha de três faixas. Sereno pode mudar de lado, pular obstáculos, colher folhas e encontrar a família. Dá para brincar com quatro dinossauros, 28 pessoas da família ou o robô aspirador. O álbum reúne as 34 cenas.
+O personagem corre sozinho por uma trilha de três faixas. Sereno pode mudar de lado, pular obstáculos, colher folhas e encontrar a família. Dá para brincar com quatro dinossauros, 28 pessoas da família ou o robô aspirador. No caminho há missões com figuras, ovos que chocam filhotes e 36 figurinhas para encontrar. O álbum reúne as 34 cenas.
 
 ## Jogar no celular ou no tablet
 
@@ -26,21 +26,36 @@ O jogo usa apenas os arquivos do pacote. Para testar mudanças nos desenhos, na 
 | Ação | Tela | Controle PlayStation | Teclado |
 | --- | --- | --- | --- |
 | Começar | Jogar | ✕ | Espaço |
-| Mudar de faixa | Setas, arrastar para o lado ou tocar numa folha | Direcional ou analógico esquerdo | ← e → ou A e D |
+| Mudar de faixa | Setas, arrastar para o lado ou tocar numa folha, fruta ou ovo | Direcional ou analógico esquerdo | ← e → ou A e D |
 | Pular | Pular, tocar na pista ou arrastar para cima | ✕ | Espaço ou ↑ |
 | Fazer carinho | Tocar em quem está na beira da trilha | | |
+| Estourar uma bolha de longe | Tocar na bolha | | |
+| Ouvir a missão | Tocar no cartão da missão | | |
 | Pausar e continuar | Pausar / Continuar | Options | P ou Esc |
-| Ver a família | Botão do álbum | △ | Navegue até o botão do álbum com Tab |
+| Ver a família | Botão **Álbum** | △ | Navegue até o botão do álbum com Tab |
+| Ver as figurinhas | Botão **Figurinhas**, no início ou na pausa | □ | Navegue até o botão das figurinhas com Tab |
 
 O botão **Pular** acende quando há uma pedra ou um tronco logo à frente. No álbum, tocar na foto repete a fala e arrastar vira a página.
 
 Em **Pausa na trilha**, ligue **Movimento mínimo** para jogar com menos animação.
 
+## Missões, ovos e figurinhas
+
+- **Missão:** o cartão no alto mostra a figura do que fazer e acende uma bolinha a cada acerto. Pode ser colher folhas, estourar bolhas, pular obstáculos, quicar no cogumelo, pegar frutas, pisar em poças ou fazer carinho. Cada missão completa vale uma estrela. Não há tempo para acabar nem castigo: se ela ficar parada, vem outra.
+- **Ovo:** com as estrelas aparece um ovo na trilha. Quem passa por ele ganha a companhia do ovinho, e cada folha, bolha, fruta ou pulo o deixa mais quente, até o filhote nascer. São 12 filhotes. Se o ovo passar, ele volta mais à frente.
+- **Filhote:** corre ao lado de quem joga. No caderno, toque em outro filhote para trocar, ou no mesmo para ele descansar.
+- **Figurinhas:** o caderno tem 12 filhotes, 12 bichos e 12 descobertas do passeio. O que falta aparece como sombra, com uma dica. No álbum, um selo marca quem já apareceu na trilha.
+- **Dificuldade:** a trilha acompanha quem joga. Começa com um obstáculo por vez. Quem já pula bem encontra dois obstáculos lado a lado e o tronco comprido, que só dá para passar pulando. Uma trombada deixa o caminho mais calmo. A velocidade é sempre a mesma.
+
+Estrelas, filhotes e figurinhas ficam guardados no navegador do aparelho. Cada endereço do jogo guarda os seus, então use sempre o mesmo.
+
 ## Surpresas do passeio
 
 - Folhas seguidas formam uma melodia. As folhas no alto dos obstáculos são colhidas com um pulo.
 - A cada 10 folhas, o personagem dá pulinhos e ganha uma borboleta, até cinco. A cada 50, aparece um arco-íris. A limpeza do robô tem contagem própria, com as mesmas festas.
-- A paisagem muda no caminho: campo, lago, noite de lua, Natal, Carnaval, ipês, dinossauros amigos, capivaras, coelhinhos e um passarinho. Os animais e os dinossauros respondem ao toque.
+- O cogumelo joga bem alto quem pisa nele, até as folhas ou bolhas lá em cima.
+- A paisagem muda no caminho: campo, lago, noite de lua, Natal, Carnaval e ipês. No céu passam pipa, balão, pássaros, uma nuvem de dinossauro e, à noite, estrelas cadentes. Uma placa marca cada 100 metros.
+- Dinossauros amigos, jabuti, capivara, coelhinho, patinhos, sapinho, bem-te-vi, tucano e corujinha respondem ao toque.
 
 ## Onde editar
 
@@ -49,6 +64,9 @@ Em **Pausa na trilha**, ligue **Movimento mínimo** para jogar com menos animaç
 | `public/game.js`, `track.js`, `input.js` | Corrida, pista, toque, teclado e controle |
 | `public/world-journey.js` | Paisagens, lago, festas, animais e dinossauros amigos |
 | `public/festa.js` | Melodia das folhas, borboletas, arco-íris e corações |
+| `public/missoes.js` | Regras das missões, dos ovos, das figurinhas e da dificuldade, e o que fica guardado |
+| `public/surpresas.js` | Desenhos de bolhas, poças, cogumelos, frutas, ovos, filhotes e figurinhas |
+| `public/painel.js`, `caderno.js`, `caderno.css` | Cartão da missão e caderno de figurinhas |
 | `public/roster.js`, `runners-familia.js`, `robo-aspirador.js`, `picker-ui.js` | Quem pode jogar, corrida da família, robô e tela de escolha |
 | `public/art.js`, `dinos.js`, `cats-props.js`, `people.js`, `parentes.js`, `casais.js`, `encontros.js`, `novos-parentes.js` | Desenhos dos dinossauros, gatinhos e familiares no Canvas |
 | `public/cast.js`, `album.js`, `album-bg.js` | Elenco, legendas, retratos e álbum |

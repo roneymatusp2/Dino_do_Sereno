@@ -29,14 +29,15 @@
   }
 
   const homeEntry = button('Abrir álbum da turma', 'Álbum', book, 'album-entry album-home');
-  const pauseEntry = button('Abrir álbum da turma', 'Álbum da turma', book, 'album-entry album-pause');
+  const pauseEntry = button('Abrir álbum da turma', 'Álbum', book, 'album-entry album-pause');
   document.querySelector('.hud').prepend(homeEntry);
-  document.getElementById('homebtn').before(pauseEntry);
+  document.getElementById('pause-books').prepend(pauseEntry);
 
   const dialog = document.createElement('dialog');
   dialog.className = 'album-overlay';
   dialog.setAttribute('aria-labelledby', 'album-title');
   dialog.innerHTML = '<article class="album-card"><header class="album-heading"><h2 id="album-title">Álbum da turma</h2></header><figure class="album-picture"><canvas width="1200" height="800" role="img" aria-label="Retrato. Toque para ouvir de novo"></canvas><figcaption aria-live="polite" aria-atomic="true"><strong></strong><small></small></figcaption><p class="album-note" hidden></p></figure><nav class="album-turn" aria-label="Páginas do álbum"></nav></article>';
+  const canvas = dialog.querySelector('canvas'), ctx = canvas.getContext('2d');
   const closeButton = button('Fechar álbum', '', 'M6 6l12 12M18 6 6 18', 'album-close');
   const previous = button('Página anterior', '', 'm14.5 5-7 7 7 7', 'album-arrow');
   const next = button('Próxima página', '', 'm9.5 5 7 7-7 7', 'album-arrow');
@@ -53,6 +54,11 @@
   guitarCrossIcon.setAttribute('aria-hidden', 'true');
   guitarButton.append(guitarCrossIcon);
   dialog.querySelector('.album-picture').append(guitarButton);
+  const stamp = document.createElement('span');
+  stamp.className = 'album-visto';
+  stamp.textContent = 'Vi na trilha';
+  stamp.hidden = true;
+  canvas.after(stamp);
 
   dialog.querySelector('header').append(closeButton);
   const chooser = document.createElement('label');
@@ -69,7 +75,6 @@
   const SCENE_W = 600, SCENE_H = 400;
   let page = 0, opener = null, repaintQueued = false;
   let strumRaf = 0, strumStart = 0;
-  const canvas = dialog.querySelector('canvas'), ctx = canvas.getContext('2d');
   const title = dialog.querySelector('strong'), count = dialog.querySelector('small');
   const active = () => dialog.open;
 
@@ -140,6 +145,7 @@
     select.value = String(page);
     title.textContent = member.albumTitle || member.name;
     count.textContent = (page + 1) + ' de ' + entries.length;
+    stamp.hidden = !window.SerenoDesafios?.met(member.name);
     previous.disabled = next.disabled = entries.length < 2;
 
     if (!isMusica && document.activeElement === guitarButton) {
@@ -285,7 +291,7 @@
   }
 
   function open(source) {
-    if (active() || window.SerenoDinoPicker?.active ||
+    if (active() || window.SerenoDinoPicker?.active || window.SerenoCaderno?.active ||
         !['home', 'paused'].includes(document.body.dataset.state) ||
         !window.SerenoCast?.entries?.length) return;
     opener = source?.focus ? source : document.activeElement;

@@ -46,8 +46,19 @@
     estandarte: ['estandarte', -34, -120, 68, 124],
     sombrinha: ['sombrinha', -31, -62, 62, 66],
     gorro: ['gorro', -22, -34, 46, 40],
-    mourao: ['mourao', -8.4, -48, 16.84, 50.5]
+    mourao: ['mourao', -8.4, -48, 16.84, 50.5],
+    jabuti: ['jabuti', -42, -47, 76, 52],
+    pata: ['pata', -30, -44, 60, 49],
+    patinho: ['patinho', -30, -44, 60, 49],
+    sapinho: ['sapinho', -24, -36, 48, 41],
+    corujinha: ['corujinha', -23, -48, 46, 52],
+    tucano: ['tucano', -38, -56, 62, 64],
+    placa: ['placa', -42, -92, 84, 97],
+    balao: ['balao', -44, -66, 88, 137],
+    pipa: ['pipa', -24, -32, 48, 62]
   };
+  // Capim, margaridas, trevos, cogumelinhos e pedras: seis desenhos lado a lado num arquivo só
+  const TUFTS = { file: 'assets/cenario/moitinhas.webp', w: 40, h: 34, foot: 31, px: 3, step: 1.9, odds: [.16, .52, .70, .84, .90, 1] };
 
   const EXTRA_ASSETS = [
     'assets/cenario/palmeira.webp',
@@ -57,7 +68,8 @@
     'assets/cenario/flor.webp',
     ...(HAS_CAPYBARA_WEBP ? ['assets/cenario/capivara.webp'] : []),
     ...(HAS_BIRD_WEBP ? ['assets/cenario/passaro.webp'] : []),
-    ...Object.values(PAINTED).map(([file]) => 'assets/cenario/' + file + '.webp')
+    ...Object.values(PAINTED).map(([file]) => 'assets/cenario/' + file + '.webp'),
+    TUFTS.file
   ];
 
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -319,6 +331,8 @@
           { id: 'amigo-' + g, at, lane: -1.98, kind: 'friend', scale: 0.84, meta: { moment: true, n: g, wears: natal ? 'gorro' : 'sombrinha', tap: [60, 116] } }
         ]
       };
+    } else if (g === 0 && !themeOverride) {
+      moment = { at, side: 1, items: [{ id: 'jabuti-0', at, lane: 2, kind: 'jabuti', scale: 0.92, meta: { moment: true, tap: [58, 50] } }] };
     } else if (isFriendGap(g)) {
       let n = 0;
       for (let k = 1; k < g; k++) if (isFriendGap(k)) n++;
@@ -333,6 +347,49 @@
 
   function momentNear(at) {
     return gapMoment(Math.round((at - gapAt(0)) / ENC_STEP));
+  }
+
+  // Bichos menores, onze metros antes da próxima pessoa: patos e sapo no lago, tucano na floresta,
+  // coruja de noite e jabuti perto do quintal. O lado é sempre o que está livre.
+  const critterSpots = new Map();
+  const LAKE_CRITTER = { patinhos: [2.3, 0.84, [60, 50]], sapinho: [2.12, 0.9, [46, 46]] };
+  function critterSpot(k) {
+    if (!(k >= 0)) return null;
+    const key = (themeOverride || '') + ':' + k;
+    if (critterSpots.has(key)) return critterSpots.get(key);
+    const at = ENC_FIRST + ENC_STEP * k + 33, st = getState(at);
+    const calm = st.natalMix < 0.35 && st.carnavalMix < 0.35;
+    let kind = null;
+    if (st.lakeAmt > 0.95) kind = k % 2 ? 'sapinho' : 'patinhos';
+    else if (calm && st.nightMix > 0.6) kind = 'corujinha';
+    else if (calm && st.nightMix < 0.3 && k > 0) kind = st.places.floresta > 0.6 ? 'tucano' : st.places.quintal > 0.6 ? 'jabuti' : null;
+    let spot = null;
+    if (LAKE_CRITTER[kind]) {
+      const [lane, scale, tap] = LAKE_CRITTER[kind];
+      spot = { id: kind + '-' + k, at, side: 1, lane, kind, scale, meta: { moment: true, tap } };
+    } else if (kind) {
+      const side = [-1, 1].find(s => !familyNear(at, s, 7, 10) && (s < 0 || lakeAmountAt(at) < 0.05));
+      const walks = kind === 'jabuti';
+      if (side) spot = { id: kind + '-' + k, at, side, lane: side * (walks ? 2 : 1.96), kind, scale: walks ? 0.92 : 0.96, meta: { moment: true, tap: walks ? [58, 50] : [44, 88] } };
+    }
+    if (critterSpots.size > 400) critterSpots.clear();
+    critterSpots.set(key, spot);
+    return spot;
+  }
+
+  // Uma placa a cada cem metros, na margem que estiver livre
+  const MILE = 100;
+  function milestone(n) {
+    const at = n * MILE, moment = momentNear(at);
+    const free = side => !familyNear(at, side, 6, 9) && !(moment && moment.side === side && Math.abs(moment.at - at) < 7);
+    const side = free(-1) ? -1 : free(1) ? 1 : 0;   // à direita, no lago, ela fica fincada na água rasa
+    return side ? { id: 'placa-' + n, at, side, lane: side * 1.9, kind: 'milestone', scale: 0.9, meta: { moment: true, meters: at } } : null;
+  }
+  function byMilestone(at, side) {
+    const n = Math.round(at / MILE);
+    if (n < 1 || Math.abs(at - n * MILE) > 5) return false;
+    const sign = milestone(n);
+    return Boolean(sign && sign.side === side);
   }
 
   // A margem do lago acompanha a trilha e avança um pouco sobre a água onde alguém está parado.
@@ -461,19 +518,24 @@
   function crowdsSomeone(at, side, lane) {
     const reach = Math.abs(lane);
     if (reach < 2.45 && familyNear(at, side, 7, 13)) return true;
+    if (reach < 2.7 && byMilestone(at, side)) return true;
+    const critter = critterSpot(Math.round((at - ENC_FIRST - 33) / ENC_STEP));
+    if (critter && critter.side === side && reach < 2.7 && Math.abs(at - critter.at) < 4) return true;
     const moment = momentNear(at);
     return Boolean(moment && moment.side === side && reach < 2.9 && Math.abs(at - moment.at) < 5.5);
   }
 
   // A cerca abre passagem onde há um amigo ou um enfeite de festa
   function fenceOpenAt(at, side) {
+    if (byMilestone(at, side)) return true;
     const moment = momentNear(at);
     return Boolean(moment && moment.side === side && Math.abs(moment.at - at) < 5.5);
   }
 
   const TALL_KINDS = new Set(['tree', 'palm', 'pineTree', 'ipeTree', 'carnavalBanner']);
   const FENCE_KINDS = new Set(['fencePost', 'yardGate']);
-  const LAKESIDE_KINDS = new Set(['reed', 'vitoria', 'capivara', 'passaro']);
+  const CRITTER_KINDS = new Set(['jabuti', 'tucano', 'corujinha', 'patinhos', 'sapinho']);
+  const LAKESIDE_KINDS = new Set(['reed', 'vitoria', 'capivara', 'passaro', 'patinhos', 'sapinho', 'milestone']);
 
   // --- Deterministic Continuous World Roadside Generator (zero treadmill!) ---
   // Generates all landmarks in the active meter window [distance - 24, distance + 62]
@@ -634,6 +696,17 @@
       for (const item of moment.items) {
         pushProp(item.id, item.at, moment.side, item.lane, item.kind, item.scale, item.meta);
       }
+    }
+
+    // === 7. BICHOS MENORES E PLACAS DOS CEM METROS ===
+    const spotFirst = Math.max(0, Math.floor((minAt - ENC_FIRST - 33) / ENC_STEP));
+    for (let k = spotFirst; ENC_FIRST + ENC_STEP * k + 33 <= maxAt; k++) {
+      const spot = critterSpot(k);
+      if (spot) pushProp(spot.id, spot.at, spot.side, spot.lane, spot.kind, spot.scale, spot.meta);
+    }
+    for (let n = Math.max(1, Math.ceil(minAt / MILE)); n * MILE <= maxAt; n++) {
+      const sign = milestone(n);
+      if (sign) pushProp(sign.id, sign.at, sign.side, sign.lane, sign.kind, sign.scale, sign.meta);
     }
 
     // Sort strictly far -> near by depth z (higher `at` is further away!)
@@ -810,6 +883,128 @@
     c.restore();
   }
 
+  // --- Céu: balão, pipa, revoada, nuvem de dinossauro e estrela cadente ---
+  // Cada um atravessa um trecho do passeio bem devagar, atrás das montanhas. O horizonte não se mexe.
+  // No Movimento mínimo eles ficam parados e só aparecem e somem aos poucos.
+  function skyTrip(distance, from, to, cycle) {
+    const d = mod(distance, cycle);
+    if (d < from || d > to) return null;
+    const u = (d - from) / (to - from);
+    return { u, fade: Math.min(1, u / 0.08, (1 - u) / 0.08) };
+  }
+
+  function drawDinoCloud(c, x, y, width, pal) {
+    c.save();
+    c.translate(x, y);
+    c.scale(width, width);
+    const g = c.createLinearGradient(0, -0.42, 0, 0.12);
+    g.addColorStop(0, mixHex('#fffdf0', '#8fa8c2', pal.moonAlpha * 0.65));
+    g.addColorStop(1, mixHex('#f9e2bd', '#5c7894', pal.moonAlpha * 0.72));
+    c.fillStyle = g;
+    c.globalAlpha *= 0.94;
+    c.beginPath();
+    // Rabo, corpo, pescoço comprido, cabeça e quatro patinhas de algodão
+    for (const [px, py, rx, ry] of [
+      [-0.47, -0.02, 0.06, 0.035], [-0.39, -0.035, 0.08, 0.05], [-0.29, -0.06, 0.10, 0.08], [-0.14, -0.10, 0.15, 0.125], [0.03, -0.11, 0.16, 0.13],
+      [0.17, -0.12, 0.10, 0.10], [0.24, -0.20, 0.075, 0.09], [0.285, -0.29, 0.065, 0.085], [0.32, -0.37, 0.07, 0.06], [0.39, -0.375, 0.075, 0.045],
+      [-0.20, 0.03, 0.05, 0.065], [-0.08, 0.045, 0.05, 0.06], [0.07, 0.04, 0.05, 0.065], [0.17, 0.02, 0.045, 0.065]
+    ]) { c.moveTo(px + rx, py); c.ellipse(px, py, rx, ry, 0, 0, TAU); }
+    c.fill();
+    c.restore();
+  }
+
+  function drawKite(c, x, y, s, time, minimal, anchorX, anchorY) {
+    const t = minimal ? 0 : time, tilt = -0.22 + Math.sin(t * 1.1) * 0.13;
+    c.save();
+    c.strokeStyle = 'rgba(92, 74, 60, 0.55)';
+    c.lineWidth = Math.max(0.8, s * 1.3);
+    c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(lerp(x, anchorX, 0.4), lerp(y, anchorY, 0.75), anchorX, anchorY); c.stroke();
+    c.translate(x, y);
+    c.rotate(tilt);
+    c.scale(s, s);
+    c.lineCap = 'round';
+    const tail = k => [Math.sin(t * 2.6 + k * 0.9) * (3 + k * 1.4), 27 + k * 9];
+    c.strokeStyle = '#8d5a4a';
+    c.lineWidth = 1.8;
+    c.beginPath(); c.moveTo(0, 26);
+    for (let k = 1; k <= 5; k++) c.lineTo(...tail(k));
+    c.stroke();
+    for (let k = 1; k <= 5; k++) {
+      const [bx, by] = tail(k), color = ['#ee5f60', '#ffcf4a', '#5aa9ec', '#5cc095', '#c77ce0'][k - 1];
+      ellipse(c, bx - 4.4, by, 4.6, 2.8, color, 0.35);
+      ellipse(c, bx + 4.4, by, 4.6, 2.8, color, -0.35);
+    }
+    stamp(c, 'pipa');
+    c.restore();
+  }
+
+  function drawFlock(c, x, y, s, time, minimal, color) {
+    c.save();
+    c.strokeStyle = color;
+    c.lineCap = c.lineJoin = 'round';
+    c.lineWidth = Math.max(1.3, s * 2.4);
+    for (const [k, dx, dy] of [[0, 0, 0], [1, 17, 7], [2, 19, -8], [3, 35, 14], [4, 38, -15]]) {
+      const flap = minimal ? 0.5 : 0.5 + 0.5 * Math.sin(time * 5 + k * 1.3);
+      const bx = x + dx * s, by = y + dy * s, up = (1 + flap * 5) * s;
+      c.beginPath();
+      c.moveTo(bx - 8 * s, by - up);
+      c.quadraticCurveTo(bx - 3 * s, by - up * 0.9, bx, by);
+      c.quadraticCurveTo(bx + 3 * s, by - up * 0.9, bx + 8 * s, by - up);
+      c.stroke();
+    }
+    c.restore();
+  }
+
+  function drawSkyLife(c, w, h, distance, time, minimal, pal) {
+    const m = Math.min(w, h), light = 1 - pal.moonAlpha;
+    c.save();
+    const cloud = skyTrip(distance, 78, 226, 420);
+    if (cloud) {
+      c.globalAlpha = cloud.fade;
+      drawDinoCloud(c, w * (minimal ? 0.62 : 0.92 - cloud.u * 0.62), h * 0.168, m * 0.23, pal);
+    }
+    const flock = skyTrip(distance, 196, 262, 420);
+    if (flock) {
+      c.globalAlpha = flock.fade * 0.85;
+      drawFlock(c, w * (minimal ? 0.30 : 1.06 - flock.u * 1.12), h * (0.145 - (minimal ? 0 : 0.03 * flock.u)), m * 0.0021, time, minimal, mixHex('#4d5a63', '#c9d6e2', pal.moonAlpha));
+    }
+    const kite = skyTrip(distance, 0, 52, 240);
+    if (kite && light > 0.5) {
+      c.globalAlpha = (distance < 5 ? 1 : kite.fade) * light;
+      const sway = minimal ? 0 : Math.sin(time * 0.7);
+      const kiteX = w > h ? 0.80 : 0.885;   // ao lado dos botões, sem ficar atrás de nada
+      drawKite(c, w * (kiteX + sway * 0.012), h * (0.148 + (minimal ? 0 : Math.sin(time * 0.93)) * 0.006), m * 0.00145, time, minimal, w * (kiteX + 0.10), h * 0.29);
+    }
+    const balloon = skyTrip(distance, 44, 196, 420);
+    if (balloon) {
+      c.globalAlpha = balloon.fade;
+      const bob = minimal ? 0 : Math.sin(time * 0.6) * h * 0.004;
+      // Parado, ele fica onde não encosta no cartão da missão nem nos botões
+      const [stillX, stillY] = w > h ? [0.74, 0.135] : [0.86, 0.14];
+      c.translate(w * (minimal ? stillX : 1.08 - balloon.u * 1.16), h * (minimal ? stillY : 0.152 - 0.035 * Math.sin(balloon.u * Math.PI)) + bob);
+      c.rotate(minimal ? 0 : Math.sin(time * 0.5) * 0.03);
+      const s = m * 0.00125;
+      c.scale(s, s);
+      stamp(c, 'balao');
+    }
+    c.restore();
+    // Uma estrela cadente de vez em quando, só de noite
+    const shoot = time % 13;
+    if (!minimal && pal.starAlpha > 0.6 && shoot < 1.1) {
+      const u = shoot / 1.1, turn = Math.floor(time / 13), sx = w * (0.55 + 0.35 * hash01(turn * 7 + 1)), sy = h * (0.03 + 0.05 * hash01(turn * 11 + 5));
+      const x = sx - u * m * 0.42, y = sy + u * m * 0.17;
+      const trail = c.createLinearGradient(x, y, x + m * 0.17, y - m * 0.069);
+      trail.addColorStop(0, 'rgba(255, 250, 220, ' + (0.95 * Math.sin(Math.PI * u)).toFixed(3) + ')');
+      trail.addColorStop(1, 'rgba(255, 250, 220, 0)');
+      c.save();
+      c.strokeStyle = trail;
+      c.lineCap = 'round';
+      c.lineWidth = Math.max(2, m * 0.006);
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + m * 0.17, y - m * 0.069); c.stroke();
+      c.restore();
+    }
+  }
+
   function drawBackdrop(c, w, h, distance, time, minimal, project) {
     const st = getState(distance);
     const pal = st.palette;
@@ -857,6 +1052,7 @@
     drawCloud(c, w * 0.20, h * 0.120, m * 0.28, pal);
     drawCloud(c, w * 0.52, h * 0.072, m * 0.14, pal);
     drawCloud(c, w * 0.86, h * 0.108, m * 0.22, pal);
+    drawSkyLife(c, w, h, distance, time, minimal, pal);
 
     // 3. Distant mountains (almost resting on horizon — calm reference anchor!)
     drawRidgeline(c, w, h, [[-.02, .255], [.06, .209], [.13, .222], [.24, .139], [.27, .134], [.35, .208], [.405, .186], [.51, .248], [.64, .178], [.69, .153], [.72, .167], [.81, .221], [.9, .159], [1.03, .24]], pal.ridgeFarTop, pal.ridgeFarBot);
@@ -1181,6 +1377,101 @@
     c.restore();
   }
 
+  // Placa dos cem metros. Também vira figurinha no caderno, por isso fica separada da pista.
+  function drawMilestone(c, meters) {
+    if (!stamp(c, 'placa')) return false;
+    const text = String(meters);
+    c.save();
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    c.font = '900 ' + (text.length > 3 ? 27 : 32) + 'px ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif';
+    c.lineWidth = 5;
+    c.strokeStyle = 'rgba(255, 240, 206, 0.85)';
+    c.strokeText(text, 0, -64.5, 66);
+    c.fillStyle = '#4c3020';
+    c.fillText(text, 0, -64.5, 66);
+    c.restore();
+    return true;
+  }
+
+  function drawPost(c, height) {
+    c.save();
+    c.scale(0.9, height / 48);
+    if (!stamp(c, 'mourao')) { c.fillStyle = '#9e6b40'; c.fillRect(-6, -46, 12, 46); }
+    c.restore();
+  }
+
+  function drawCritter(c, x, y, s, item, z, time, minimal) {
+    const t = minimal ? 0 : time, seed = item.at * 0.7;
+    const hop = minimal ? 0 : pokeHop(item.id, time);
+    c.save();
+    c.translate(x, y);
+    c.scale(s, s);
+    if (item.kind === 'jabuti') {
+      if (item.side < 0) c.scale(-1, 1);
+      c.translate(t ? Math.sin(t * 0.9) * 3 : 0, -hop * 9);
+      c.rotate(t ? Math.sin(t * 3.4) * 0.028 : 0);
+      stamp(c, 'jabuti');
+    } else if (item.kind === 'tucano' || item.kind === 'corujinha') {
+      drawPost(c, 40);
+      if (item.side < 0) c.scale(-1, 1);
+      const nod = t ? Math.pow(Math.max(0, Math.sin(t * 1.1 + seed)), 6) : 0;
+      c.translate(item.kind === 'tucano' ? 2 : 0, -38 - hop * 15);
+      c.rotate(item.kind === 'tucano' ? nod * 0.14 : Math.sin(t * 0.8) * 0.05 + nod * 0.12);
+      stamp(c, item.kind);
+    } else if (item.kind === 'patinhos') {
+      // A mãe na frente e dois filhotes atrás, na mesma água
+      for (const [key, dx, dy, size, phase] of [['patinho', 62, -13, 0.5, 2.2], ['patinho', 40, -6, 0.54, 1.1], ['pata', 0, 0, 1, 0]]) {
+        const bob = t ? Math.sin(t * 2.1 + phase) * 1.6 : 0;
+        c.save();
+        c.translate(dx + (t ? Math.sin(t * 0.7 + phase) * 4 : 0), dy);
+        c.globalAlpha *= 0.55;
+        c.strokeStyle = '#eefbf4';
+        c.lineWidth = 2;
+        c.beginPath(); c.ellipse(2, 1, 28 * size, 5.5 * size, 0, 0.1, Math.PI - 0.1); c.stroke();
+        c.globalAlpha /= 0.55;
+        c.translate(0, bob - hop * (key === 'pata' ? 10 : 14));
+        c.scale(size, size);
+        c.rotate(t ? Math.sin(t * 2.1 + phase + 0.6) * 0.04 : 0);
+        stamp(c, key);
+        c.restore();
+      }
+    } else if (item.kind === 'sapinho') {
+      drawLilyPad(c, 0, 0, 1.12, time, true, false);
+      // Um pulinho quando o jogador chega perto
+      const leap = minimal ? 0 : Math.sin(Math.PI * smoothstep(0.46, 0.60, z));
+      const puff = t ? Math.sin(t * 5.2) * 0.022 : 0;
+      c.translate(0, -3 - Math.max(leap * 20, hop * 18));
+      c.scale(1 + puff, 1 - puff);
+      stamp(c, 'sapinho');
+    }
+    c.restore();
+  }
+
+  // Capim e florzinhas dos dois lados. Ficam no chão, atrás de todo mundo, e nunca entram nas faixas.
+  function drawTufts(c, w, h, distance, project, night) {
+    const img = getImg(TUFTS.file);
+    if (!img) return;
+    const { w: cw, h: ch, foot, px, step, odds } = TUFTS;
+    c.save();
+    c.globalAlpha = 1 - 0.32 * night;
+    for (let k = Math.floor((distance + 53) / step); k * step > Math.max(1, distance - 16); k--) {
+      const at = k * step, z = depthAt(distance, at);
+      for (const side of [-1, 1]) {
+        const seed = k * 2 + (side > 0 ? 1 : 0), r = hash01(seed * 53 + 11);
+        if (r < 0.22 || (side > 0 && lakeAmountAt(at) > 0.04) || familyNear(at, side, 2.6, 2.6)) continue;
+        const p = project(w, h, z, side * (1.68 + hash01(seed * 29 + 3) * 2.1));
+        const s = p.scale * (0.72 + 0.5 * hash01(seed * 17 + 7));
+        if (p.x < -cw * s || p.x > w + cw * s) continue;
+        const pick = hash01(seed * 83 + 29);
+        const cell = odds.findIndex(limit => pick < limit);
+        c.drawImage(img, cell * cw * px, 0, cw * px, ch * px, p.x - cw * s / 2, p.y - foot * s, cw * s, ch * s);
+      }
+    }
+    c.restore();
+  }
+
   function drawIpeTree(c, x, y, s, pink) {
     // Memorable Brazilian golden-flowering Ipê Amarelo ("Adiante aparece uma árvore diferente")
     c.save();
@@ -1405,6 +1696,7 @@
     const st = state || getState(distance);
     const props = getVisibleProps(distance, opts);
     const stretch = st.shadowStretch;
+    drawTufts(c, w, h, distance, project, st.nightMix);
 
     for (const item of props) {
       const z = depthAt(distance, item.at);
@@ -1418,8 +1710,9 @@
                  : item.kind === 'friend' ? 42
                  : item.kind === 'tree' || item.kind === 'ipeTree' || item.kind === 'pineTree' ? 36
                  : item.kind === 'bush' || item.kind === 'capivara' ? 28
-                 : item.kind === 'fencePost' ? 10 : 20) * s;
-      if (item.kind !== 'vitoria' && item.kind !== 'carnavalPlaza') {
+                 : item.kind === 'jabuti' || item.kind === 'milestone' ? 34
+                 : item.kind === 'fencePost' || item.kind === 'tucano' || item.kind === 'corujinha' ? 10 : 20) * s;
+      if (!['vitoria', 'carnavalPlaza', 'patinhos', 'sapinho'].includes(item.kind)) {
         drawShadow(c, p.x, p.y, shW, Math.max(2, shW * 0.18), stretch, item.side);
       }
 
@@ -1443,6 +1736,10 @@
         drawLakeBird(c, w, h, item, z, time, minimal, project);
       } else if (item.kind === 'friend') {
         drawFriend(c, p.x, p.y, s, item, z, time, minimal);
+      } else if (item.kind === 'milestone') {
+        c.save(); c.translate(p.x, p.y); c.scale(s, s); drawMilestone(c, item.meta.meters); c.restore();
+      } else if (CRITTER_KINDS.has(item.kind)) {
+        drawCritter(c, p.x, p.y, s, item, z, time, minimal);
       } else if (item.kind === 'vitoria') {
         drawLilyPad(c, p.x, p.y, s, time, minimal, item.meta?.flower);
       } else if (item.kind === 'ipeTree') {
@@ -1510,6 +1807,17 @@
     return found;
   }
 
+  // Figurinha de cada bicho que já chegou perto o bastante para ser visto
+  const STICKERS = { capivara: 'capivara', passaro: 'bem-te-vi', shadeCritter: 'coelhinho', jabuti: 'jabuti', tucano: 'tucano', corujinha: 'corujinha', patinhos: 'patinhos', sapinho: 'sapinho' };
+  function seenAt(distance) {
+    const seen = [];
+    for (const item of getVisibleProps(distance)) {
+      const z = depthAt(distance, item.at);
+      if (STICKERS[item.kind] && z > 0.6 && z < 1.05) seen.push(STICKERS[item.kind]);
+    }
+    return seen;
+  }
+
   function poke(id, time) {
     pokes.set(id, Number(time) || 0);
   }
@@ -1543,6 +1851,9 @@
     setHero,
     tapAt,
     poke,
+    seenAt,
+    stickerOf: kind => STICKERS[kind] || null,
+    drawMilestone,
     getVisibleProps,
     jumpTo,
     clearTheme,

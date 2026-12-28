@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#163f38"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Dino do Sereno"><meta name="description" content="Um passeio pela trilha com dinossauros, a família e os gatinhos."><title>Dino do Sereno</title><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="assets/icones/icone-180.png"><link rel="manifest" href="manifest.json"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="album.css">
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#163f38"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Dino do Sereno"><meta name="description" content="Um passeio pela trilha com dinossauros, a família e os gatinhos."><title>Dino do Sereno</title><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="assets/icones/icone-180.png"><link rel="manifest" href="manifest.json"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="album.css"><link rel="stylesheet" href="caderno.css">
 </head><body data-state="home">
 <svg aria-hidden="true" class="defs" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M15.5 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
@@ -19,8 +19,39 @@
 <section id="welcome" aria-labelledby="game-title"><div class="wordmark"><h1 id="game-title"><span class="big">Dino</span><span class="ribbon">do Sereno</span></h1></div><div class="launch"><div class="launch-actions"><button class="primary" id="start"><svg><use href="#i-play"/></svg>Jogar</button><button type="button" class="secondary" id="choose-dino"><svg><use id="chooseIcon" href="#i-dino"/></svg><span id="choose-label">Com quem brincar?</span></button></div><div class="who-shortcuts" role="group" aria-label="Com quem você quer brincar?"><button type="button" class="who-shortcut" data-picker-cat="dinos" aria-label="Escolher entre os dinossauros"><canvas class="who-icon" width="200" height="156" aria-hidden="true"></canvas><span>Dinossauros</span></button><button type="button" class="who-shortcut" data-picker-cat="family" aria-label="Escolher alguém da família"><canvas class="who-icon" width="200" height="156" aria-hidden="true"></canvas><span>Família</span></button><button type="button" class="who-shortcut" data-picker-cat="robo" aria-label="Brincar com o robô aspirador"><canvas class="who-icon" width="200" height="156" aria-hidden="true"></canvas><span>Robô</span></button></div><div class="hint"><svg><use href="#i-pad"/></svg><span id="padinfo">Controle ou toque</span></div></div></section>
 <div id="callout" role="status" aria-live="polite" hidden><canvas id="face" width="220" height="220"></canvas><div><strong id="who"></strong><span id="message"></span></div></div>
 <div id="touchbar" aria-label="Comandos na trilha"><div class="arrows"><button class="control" data-act="left" aria-label="Mover para a esquerda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="control" data-act="right" aria-label="Mover para a direita"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><button class="control jump" data-act="jump" aria-label="Pular"><span>✕</span> Pular</button></div>
-<section id="paused" hidden aria-labelledby="pause-title"><div class="card"><h2 id="pause-title">Pausa na trilha</h2><button class="primary" id="resume"><svg><use href="#i-play"/></svg>Continuar</button><button type="button" id="change-char" class="secondary pause-switch"><svg><use href="#i-family"/></svg>Trocar quem joga</button><button id="motion" class="motion-choice" aria-pressed="false">Movimento mínimo desligado</button><a class="parent-voice-link" href="/vozes">Vozes do jogo</a><button id="homebtn" class="minor">Voltar ao início</button></div></section>
+<section id="paused" hidden aria-labelledby="pause-title"><div class="card"><h2 id="pause-title">Pausa na trilha</h2><button class="primary" id="resume"><svg><use href="#i-play"/></svg>Continuar</button><button type="button" id="change-char" class="secondary pause-switch"><svg><use href="#i-family"/></svg>Trocar quem joga</button><button id="motion" class="motion-choice" aria-pressed="false">Movimento mínimo desligado</button><a class="parent-voice-link" href="/vozes">Vozes do jogo</a><div id="pause-books"></div><button id="homebtn" class="minor">Voltar ao início</button></div></section>
 <dialog id="dino-picker" class="dino-overlay" aria-labelledby="dino-picker-title"><article class="dino-card"><header class="dino-heading"><h2 id="dino-picker-title">Escolher dinossauro</h2><button type="button" id="dino-close" class="dino-close" aria-label="Fechar escolha de dinossauro"><svg><use href="#i-close"/></svg></button></header><div id="dino-grid" class="dino-grid" role="group" aria-label="Espécies de dinossauro"></div><p id="dino-hint" class="dino-hint">Toque no dinossauro ou use ←/→ e Enter</p></article></dialog>
 </main>
-<script src="assets-loader.js"></script><script src="roster.js"></script><script src="dinos.js"></script><script src="cats-props.js"></script><script src="robo-aspirador.js"></script><script src="runners-familia.js"></script><script src="art.js"></script><script src="people.js"></script><script src="parentes.js"></script><script src="casais.js"></script><script src="encontros.js"></script><script src="novos-parentes.js"></script><script src="cast.js"></script><script src="world-journey.js"></script><script src="track.js"></script><script src="sound.js"></script><script src="input.js"></script><script src="picker-ui.js"></script><script src="festa.js"></script><script src="game.js"></script><script src="album-bg.js"></script><script src="album.js"></script>
+<script>
+/* Rede fraca: se um arquivo do jogo não chegar, a página tenta de novo sozinha, em vez de ficar parada na abertura.
+   Depois de quatro tentativas, ela avisa e espera um toque. */
+(() => {
+  const KEY = 'dinoDeNovo';
+  const tries = n => { try { if (n === undefined) return Number(sessionStorage.getItem(KEY)) || 0; sessionStorage.setItem(KEY, n); } catch (_) { return 4; } };
+  // Da segunda vez em diante espera mais: o navegador segura por 20 s um pedido repetido do mesmo arquivo
+  const patience = tries() ? 25000 : 12000;
+  const ready = () => Boolean(window.SerenoDinoPicker);   // o jogo já responde: daqui em diante nunca recarrega
+  const fromScript = e => e.target && e.target.tagName === 'SCRIPT';
+  let last = Date.now(), waiting = false;
+  function again() {
+    if (waiting) return;
+    waiting = true;
+    const n = tries();
+    setTimeout(() => {
+      if (ready()) return;   // o que já estava guardado no aparelho bastou para abrir
+      tries(n + 1);
+      if (n < 4) { location.reload(); return; }
+      document.getElementById('padinfo').textContent = 'A internet está fraquinha. Toque para tentar de novo';
+      document.addEventListener('click', () => { if (!ready()) location.reload(); }, true);
+    }, 700 * (n + 1));
+  }
+  document.addEventListener('load', e => { if (fromScript(e)) last = Date.now(); }, true);
+  document.addEventListener('error', e => { if (fromScript(e)) again(); }, true);
+  const watch = setInterval(() => {
+    if (ready()) { clearInterval(watch); tries(0); }
+    else if (Date.now() - last > patience) again();
+  }, 500);
+})();
+</script>
+<script src="assets-loader.js"></script><script src="roster.js"></script><script src="dinos.js"></script><script src="cats-props.js"></script><script src="robo-aspirador.js"></script><script src="runners-familia.js"></script><script src="art.js"></script><script src="people.js"></script><script src="parentes.js"></script><script src="casais.js"></script><script src="encontros.js"></script><script src="novos-parentes.js"></script><script src="cast.js"></script><script src="world-journey.js"></script><script src="track.js"></script><script src="sound.js"></script><script src="input.js"></script><script src="picker-ui.js"></script><script src="festa.js"></script><script src="missoes.js"></script><script src="surpresas.js"></script><script src="painel.js"></script><script src="caderno.js"></script><script src="game.js"></script><script src="album-bg.js"></script><script src="album.js"></script>
 </body></html>

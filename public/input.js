@@ -24,6 +24,7 @@
     let circleDown = false;
     let menuDown = false;
     let albumDown = false;
+    let bookDown = false;
     let l1Down = false;
     let r1Down = false;
     let currentCross = false;
@@ -106,6 +107,7 @@
       circleDown = false;
       menuDown = false;
       albumDown = false;
+      bookDown = false;
       l1Down = false;
       r1Down = false;
       currentCross = false;
@@ -145,6 +147,7 @@
       const circle = pressed(pad, 1);
       const options = pressed(pad, 9);
       const triangle = pressed(pad, 3);
+      const square = pressed(pad, 2);
       const l1 = pressed(pad, 4);
       const r1 = pressed(pad, 5);
       currentCross = cross;
@@ -154,10 +157,12 @@
       if (waitForBackRelease && !circle) waitForBackRelease = false;
 
       if (waitForNeutral) {
-        if (!nextSide && !nextVert && !cross && !circle && !options && !triangle && !l1 && !r1) waitForNeutral = false;
+        if (!nextSide && !nextVert && !cross && !circle && !options && !triangle && !square && !l1 && !r1) waitForNeutral = false;
       } else {
         if (triangle && !albumDown) {
           call('album');
+        } else if (square && !bookDown) {
+          call('caderno');
         } else if (options && !menuDown) {
           call('menu');
         } else if (circle && !circleDown && !waitForBackRelease) {
@@ -185,6 +190,7 @@
       circleDown = circle || waitForBackRelease;
       menuDown = options;
       albumDown = triangle;
+      bookDown = square;
       l1Down = l1;
       r1Down = r1;
     }

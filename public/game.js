@@ -8,6 +8,14 @@
   const cast = window.SerenoCast;
   const family = cast.entries;
   const festa = window.SerenoFesta?.create?.() || null;
+  // Desafios: as regras ficam em missoes.js, os desenhos em surpresas.js e o cartão em painel.js
+  const missoes = window.SerenoMissoes.create({ storage: (() => { try { return window.localStorage; } catch (_) { return null; } })() });
+  const surpresas = window.SerenoSurpresas;
+  const crew = surpresas.createCrew(), effects = surpresas.createEffects();
+  const painel = window.SerenoPainel.create({
+    hud: document.querySelector('.hud'),
+    speak: text => { if (!sound.isSpeaking?.()) sound.speak(text); }
+  });
 
   const HORIZON_DIST = 62.5;
   const ENCOUNTER_SPAWN_Z = 0.08;
@@ -33,6 +41,7 @@
   let pickerFocusIndex = 0, pickerOpener = null, pickerCards = [];
   let calloutRepaintQueued = false;
   let launchTop = 0, titleBottom = 0, helloAt = -Infinity;
+  let gaps = [], birth = null, nextLook = 0, soaring = false, fingers = false;
 
   try { muted = localStorage.getItem('dinoSom') === 'off'; } catch {}
   const reducePreference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -147,7 +156,7 @@
           makePadImg(PAD_ICONS.stick),
           document.createTextNode(' Faixas · '),
           makePadImg(PAD_ICONS.cross),
-          document.createTextNode(' Jogar · △ Álbum')
+          document.createTextNode(' Jogar · △ Álbum · □ Figurinhas')
         );
       } else {
         padInfo.textContent = 'Controle ou toque';
@@ -174,16 +183,17 @@
   function pickerActive() {
     return Boolean(window.SerenoPicker?.active || (pickerDialog && pickerDialog.open));
   }
+  const bookActive = () => Boolean(window.SerenoAlbum?.active || window.SerenoCaderno?.active);
 
   function status() {
     document.body.dataset.state = state;
     byId('paused').hidden = state !== 'paused';
-    byId('callout').hidden = state !== 'play' || !activeCallout;
+    byId('callout').hidden = state !== 'play' || !(activeCallout || birth);
     if (state !== 'play') showJumpHint(false);
     updateHints();
     if (state === 'home') measureLaunch();
     keepAwake(state === 'play');
-    if (!pickerActive() && !window.SerenoAlbum?.active) {
+    if (!pickerActive() && !bookActive()) {
       document.activeElement?.blur?.();
     }
   }
@@ -259,11 +269,12 @@
       // Switching between Robo and Runner modes switches cleanly to that mode's trail.
       if (prevWasRobo !== nowRobo) {
         if (nowRobo && window.SerenoRobo) {
-          objects = objects.filter(o => o.kind !== 'leaf');
+          // O robô não colhe folhas nem frutas, e a corrida dele não tem o tronco comprido
+          objects = objects.filter(o => o.kind !== 'leaf' && o.kind !== 'fruta' && !o.wide);
           messList = window.SerenoRobo.createInitialMess().map(item => ({
             ...item,
             at: Math.max(distance + 11, distance + item.at)
-          }));
+          })).filter(item => !objects.some(o => !o.done && o.lane === item.lane && Math.abs(o.at - item.at) < 3));
           messRowIndex = 0;
           nextMessAt = distance + (window.SerenoRobo.CONSTANTS?.INITIAL_NEXT_ROW_AT || 36);
           roboSuctionIntensity = 0;
@@ -271,9 +282,12 @@
           messList = [];
           roboSuctionIntensity = 0;
           // Os obstáculos que já estavam no caminho ganham as folhas que a corrida do robô não usa
-          const ahead = objects.filter(o => !o.done && o.kind !== 'leaf' && o.at > distance + 6);
-          for (const o of ahead) addLeaves(o.at, o.lane, row++);
-          if (!ahead.some(o => o.lane === lane && Math.abs(o.at - distance - 13) < 5)) {
+          const ahead = new Map();
+          for (const o of objects) {
+            if (isObstacle(o) && !o.done && o.at > distance + 6) ahead.set(o.at, [...(ahead.get(o.at) || []), o.lane]);
+          }
+          for (const [at, lanes] of ahead) addLeaves(at, lanes, row++);
+          if (!objects.some(o => !o.done && o.lane === lane && Math.abs(o.at - distance - 13) < 5)) {
             objects.push({ at: distance + 13, lane, kind: 'leaf' });
           }
         }
@@ -283,6 +297,8 @@
         encounters = encounters.filter(enc => enc.greeted || isEncounterCompatible(saved, enc.entry.name));
         syncWorldEncounters();
       }
+      missoes.setMode({ robo: nowRobo });
+      announce();
       hud();
     }
   }
@@ -412,7 +428,7 @@
   }
 
   function openCharacterPicker(source, forcedCategory) {
-    if (pickerActive() || window.SerenoAlbum?.active) return;
+    if (pickerActive() || bookActive()) return;
     if (state !== 'home' && state !== 'paused') return;
     if (window.SerenoPicker && typeof window.SerenoPicker.open === 'function') {
       window.SerenoPicker.open(source, forcedCategory);
@@ -544,10 +560,11 @@
   }
 
   function paintCallout() {
-    if (!visitor) return;
+    if (!visitor && !birth) return;
     // O retrato é desenhado em 110 unidades, com o dobro de pixels para ficar nítido no tablet
     portrait.setTransform(byId('face').width / 110, 0, 0, byId('face').height / 110, 0, 0);
     portrait.clearRect(0, 0, 110, 110);
+    if (birth) { surpresas.drawBabyPortrait(portrait, 50, 100, .80, birth.baby); return; }
     const wide = visitor.name === 'Quintal';
     cast.draw(portrait, 55, wide ? 86 : 104, wide ? .68 : .90, visitor.name, 0, {
       closeup: true,
@@ -557,13 +574,20 @@
     });
   }
 
-  function triggerEncounterGreeting(enc) {
-    activeCallout = enc;
-    visitor = enc.entry;
-    byId('who').textContent = visitor.title;
-    byId('message').textContent = visitor.line;
+  function openCallout(name, line) {
+    byId('who').textContent = name;
+    byId('message').textContent = line;
     byId('callout').hidden = false;
     paintCallout();
+  }
+
+  function triggerEncounterGreeting(enc) {
+    birth = null;
+    activeCallout = enc;
+    visitor = enc.entry;
+    openCallout(visitor.title, visitor.line);
+    missoes.meet(visitor.name);
+    for (const cat of CATS_SEEN[visitor.name] || []) missoes.stick(cat);
     const cue = visitor.name === 'Musica'
       ? 'guitar'
       : visitor.name === 'TiaNikaViolao'
@@ -576,7 +600,7 @@
   }
 
   function start() {
-    if (pickerActive() || window.SerenoAlbum?.active) return;
+    if (pickerActive() || bookActive()) return;
     const player = currentPlayer();
     const robo = isRoboMode(player);
     sound.unlock();
@@ -584,7 +608,7 @@
     visit = 0; encounterSlot = 0;
     lane = visualLane = laneStart = laneVel = jumpTime = bump = rollIn = 0;
     laneElapsed = 1; sparks = []; encounters = []; activeCallout = null; visitor = null;
-    roboSuctionIntensity = 0;
+    roboSuctionIntensity = nextLook = 0; birth = chimeNow = null; soaring = false;
     nextVisitAt = FIRST_ENCOUNTER_AT;
 
     if (robo && window.SerenoRobo) {
@@ -598,10 +622,17 @@
       objects = [{ at: 13, lane: 0, kind: 'leaf' }, { at: 21, lane: 0, kind: 'leaf' }];
       nextRow = 36;
     }
+    gaps = [{ from: robo ? 28 : 21, to: nextRow, lane: 0 }];
 
     try { window.SerenoWorld?.reset?.(); } catch (_) {}
     festa?.reset();
     calmMeter();
+    effects.reset();
+    missoes.start({ robo, touch: fingers });
+    crew.reset(missoes.baby, missoes.egg);
+    surpresas.preloadBabies([missoes.baby, missoes.egg?.filhote]);
+    painel.reset(prizes());
+    announce();
     syncWorldEncounters();
     spawnApproachingEncounters();
     syncSelectedPlayerUI();
@@ -616,6 +647,8 @@
     state = 'paused';
     sound.stopVoice();
     sound.play('pause');
+    missoes.store();
+    window.SerenoCaderno?.updateBadges();
     status();
   }
   function resume() {
@@ -632,11 +665,14 @@
     encounters = [];
     try { window.SerenoWorld?.reset?.(); } catch (_) {}
     syncWorldEncounters();
-    activeCallout = null;
+    activeCallout = birth = null;
     visitor = null;
     sparks = [];
     messList = [];
     roboSuctionIntensity = 0;
+    missoes.stop();
+    painel.hide();
+    window.SerenoCaderno?.updateBadges();
     sound.stopVoice();
     sound.stopGuitar?.();
     dropBackGuard();
@@ -647,11 +683,14 @@
     if (window.SerenoPicker?.active) { window.SerenoPicker.move(dir < 0 ? 'left' : 'right'); return; }
     if (pickerDialog?.open) { movePickerFocus(dir); return; }
     if (window.SerenoAlbum?.active) { window.SerenoAlbum.step(dir); return; }
+    if (window.SerenoCaderno?.active) { window.SerenoCaderno.move(dir < 0 ? 'left' : 'right'); return; }
     if (state !== 'play') return;
     goToLane(clamp(lane + dir, -1, 1));
   }
   function goToLane(next) {
-    if (next !== lane) { laneStart = visualLane; lane = next; laneElapsed = 0; }
+    if (next === lane) return;
+    if (jumpTime === 0) effects.add('poeira', time, { at: distance, lane: visualLane, push: Math.sign(lane - next) });
+    laneStart = visualLane; lane = next; laneElapsed = 0;
   }
 
   // --- Pulo ---
@@ -660,12 +699,17 @@
   const JUMP_TIME = .88, HINT_FROM = 1.05;
   let jumpSpan = JUMP_TIME;
   const pace = () => (minimal ? 3.05 : 3.8);
+  // O tronco comprido (wide) fecha as três faixas: só dá para passar pulando
+  const OBSTACLES = new Set(['rock', 'log', 'tronco']);
+  const isObstacle = o => OBSTACLES.has(o.kind);
+  // O salto do cogumelo é sempre do mesmo comprimento, em metros, para alcançar o que está no alto
+  const BOUNCE_REACH = 5.1, BOUNCE_LIFT = 1.9;
 
   // Segundos até o próximo obstáculo da faixa, contando a retomada gradual depois do início e da pausa
   function obstacleIn() {
     let gap = Infinity;
     for (const o of objects) {
-      if (!o.done && o.kind !== 'leaf' && o.at > distance && Math.abs(o.lane - lane) < .5) gap = Math.min(gap, o.at - distance);
+      if (!o.done && isObstacle(o) && o.at > distance && (o.wide || Math.abs(o.lane - lane) < .5)) gap = Math.min(gap, o.at - distance);
     }
     let seconds = 0;
     while (gap > 0 && seconds < 1.5) {
@@ -680,7 +724,14 @@
     const ahead = obstacleIn();
     jumpSpan = ahead > .7 && ahead < HINT_FROM + .1 ? ahead + .2 : JUMP_TIME;
     jumpTime = jumpSpan;
+    soaring = false;
     sound.play('jump');
+  }
+
+  function bounce() {
+    jumpSpan = BOUNCE_REACH / pace();
+    jumpTime = jumpSpan;
+    soaring = true;
   }
 
   const leapNow = () => (jumpTime ? Math.sin(Math.PI * jumpTime / jumpSpan) : 0);
@@ -689,15 +740,18 @@
   function upAction() {
     if (window.SerenoPicker?.active) { window.SerenoPicker.move('up'); return; }
     if (pickerDialog?.open) { movePickerFocus(-1); return; }
+    if (window.SerenoCaderno?.active) { window.SerenoCaderno.move('up'); return; }
     if (state === 'play') jump();
   }
   function downAction() {
     if (window.SerenoPicker?.active) { window.SerenoPicker.move('down'); return; }
     if (pickerDialog?.open) { movePickerFocus(1); return; }
-    if (window.SerenoAlbum?.active) window.SerenoAlbum.toggleGuitarFocus?.();
+    if (window.SerenoAlbum?.active) { window.SerenoAlbum.toggleGuitarFocus?.(); return; }
+    if (window.SerenoCaderno?.active) window.SerenoCaderno.move('down');
   }
   function tabAction(dir) {
-    if (window.SerenoPicker?.active) { window.SerenoPicker.stepCategory(dir); }
+    if (window.SerenoPicker?.active) { window.SerenoPicker.stepCategory(dir); return; }
+    if (window.SerenoCaderno?.active) window.SerenoCaderno.stepPage(dir);
   }
   function primary() {
     if (window.SerenoPicker?.active) { window.SerenoPicker.confirm(); return; }
@@ -707,6 +761,7 @@
       else window.SerenoAlbum.step(1);
       return;
     }
+    if (window.SerenoCaderno?.active) { window.SerenoCaderno.primary(); return; }
     if (state === 'home') start();
     else if (state === 'paused') resume();
     else jump();
@@ -715,12 +770,14 @@
     if (window.SerenoPicker?.active) { window.SerenoPicker.confirm(); return; }
     if (pickerDialog?.open) { confirmDinoChoice(pickerFocusIndex); return; }
     if (window.SerenoAlbum?.active) { window.SerenoAlbum.close(); return; }
+    if (window.SerenoCaderno?.active) { window.SerenoCaderno.primary(); return; }
     menu();
   }
   function backAction() {
     if (window.SerenoPicker?.active) { window.SerenoPicker.close(false); return; }
     if (pickerDialog?.open) { closeDinoPicker(false); return; }
     if (window.SerenoAlbum?.active) { window.SerenoAlbum.close(); return; }
+    if (window.SerenoCaderno?.active) { window.SerenoCaderno.close(); return; }
     if (state === 'paused') resume();
     else if (state === 'play') pause();
   }
@@ -728,34 +785,80 @@
     if (window.SerenoPicker?.active) { window.SerenoPicker.close(false); return; }
     if (pickerDialog?.open) { closeDinoPicker(false); return; }
     if (window.SerenoAlbum?.active) { window.SerenoAlbum.close(); return; }
+    if (window.SerenoCaderno?.active) { window.SerenoCaderno.close(); return; }
     if (state === 'play') pause();
     else primary();
   }
 
   // Folhas de cada fileira: uma sozinha, um caminho de três ou uma extra no alto, em cima do obstáculo.
-  // Sempre existe folha numa faixa livre, então dá para brincar só com esquerda e direita.
-  function addLeaves(at, obstacleLane, index) {
-    const options = [-1, 0, 1].filter(i => i !== obstacleLane);
+  // Sempre existe folha numa faixa livre, então dá para brincar só com esquerda e direita. O tronco comprido é
+  // a exceção: ele só aparece para quem já pula bem, e as folhas dele ficam todas no alto.
+  function addLeaves(at, blocked, index) {
+    const options = [-1, 0, 1].filter(i => !blocked.includes(i));
+    if (!options.length) {
+      for (const l of blocked) objects.push({ at, lane: l, kind: 'leaf', high: true });
+      return 0;
+    }
     const good = options[Math.floor(Math.random() * options.length)];
     for (const step of index % 2 === 1 ? [-2.4, 0, 2.4] : [0]) {
       objects.push({ at: at + step, lane: good, kind: 'leaf' });
     }
-    if (index % 4 === 2) objects.push({ at, lane: obstacleLane, kind: 'leaf', high: true });
+    if (missoes.highLeaf(index)) objects.push({ at, lane: blocked[index % blocked.length], kind: 'leaf', high: true });
+    return good;
   }
 
   function addRow() {
-    const robo = isRoboMode();
+    const robo = isRoboMode(), at = nextRow;
     const blockedByMess = robo
-      ? new Set(messList.filter(m => Math.abs(m.at - nextRow) < 5.5).map(m => Math.round(m.lane)))
+      ? new Set(messList.filter(m => Math.abs(m.at - at) < 5.5).map(m => Math.round(m.lane)))
       : new Set();
     const freeLanes = [-1, 0, 1].filter(l => !blockedByMess.has(l));
+    let near = 0;
     if (freeLanes.length) {
-      const obstacleLane = freeLanes[Math.floor(Math.random() * freeLanes.length)];
-      objects.push({ at: nextRow, lane: obstacleLane, kind: row % 3 === 1 ? 'log' : 'rock' });
-      if (!robo) addLeaves(nextRow, obstacleLane, row);
+      const plan = missoes.planRow(row, freeLanes);
+      if (plan.wide) objects.push({ at, lane: 0, kind: 'tronco', wide: true });
+      else plan.lanes.forEach((l, i) => objects.push({ at, lane: l, kind: (row + i) % 3 === 1 ? 'log' : 'rock' }));
+      near = robo ? [0, -1, 1].find(l => !plan.lanes.includes(l)) ?? 0 : addLeaves(at, plan.lanes, row);
     }
-    nextRow += (robo ? 24 : 17) + Math.random() * 4;
+    nextRow += missoes.rowGap();
+    gaps.push({ from: at, to: nextRow, lane: near });
     row++;
+  }
+
+  // Surpresa no meio do intervalo entre duas fileiras. Ela brota já perto, para combinar com a missão do momento,
+  // sempre a uma faixa de distância no máximo de onde a criança acabou de passar.
+  const GROW_AT = 30;
+  function addTreat(gap) {
+    const plan = missoes.planTreat(objects.some(o => o.kind === 'ovo' && !o.done));
+    if (!plan) return;
+    // O cogumelo fica mais perto da fileira que passou, para sobrar chão depois do salto
+    const middle = (gap.from + gap.to) / 2, mushroomAt = Math.min(gap.from + 9, gap.to - 10);
+    const roomAt = (l, at) => [...objects, ...messList].every(o => Math.abs(o.at - at) > 4 || !(o.wide || Math.abs(o.lane - l) < .5));
+    const reachable = at => [0, -1, 1].map(step => gap.lane + step).filter(l => Math.abs(l) <= 1 && roomAt(l, at));
+    const put = (kind, at, l, more) => objects.push({ kind, at, lane: l, born: time, ...more });
+    let { kind } = plan;
+    let lanes = reachable(kind === 'cogumelo' ? mushroomAt : middle);
+    if (kind === 'cogumelo') {
+      // O salto termina perto da fileira seguinte: só vale a faixa que estiver livre lá
+      lanes = lanes.filter(l => !objects.some(o => isObstacle(o) && Math.abs(o.at - gap.to) < 1 && (o.wide || o.lane === l)));
+      if (!lanes.length) { kind = 'bolha'; lanes = reachable(middle); }
+    }
+    if (!lanes.length) return;
+    const l = lanes[Math.floor(Math.random() * lanes.length)];
+    if (kind === 'bolha') {
+      [44, 58, 44].forEach((height, i) => put('bolha', middle + (i - 1) * 1.3, l, { height }));
+    } else if (kind === 'cogumelo') {
+      put('cogumelo', mushroomAt, l);
+      const up = isRoboMode() ? 'bolha' : 'leaf';
+      [[1.4, 100], [2.4, 128], [3.3, 100]].forEach(([ahead, height]) => put(up, mushroomAt + ahead, l, { height, high: true }));
+    } else if (kind === 'fruta') {
+      put('fruta', middle, l, { fruit: plan.fruit });
+      const other = [-1, 0, 1].filter(x => x !== l && roomAt(x, middle));
+      if (plan.decoy && other.length) put('fruta', middle, other[Math.floor(Math.random() * other.length)], { fruit: plan.decoy });
+    } else {
+      if (kind === 'ovo') surpresas.preloadBabies([plan.baby]);
+      put(kind, middle, l, { baby: plan.baby });
+    }
   }
 
   function burst(color, count) {
@@ -771,7 +874,9 @@
   function reward(total) {
     const prize = festa ? festa.collect(total, time) : { step: 0, party: false, rainbow: false };
     if (prize.party) {
-      sound.play(prize.rainbow ? 'arcoiris' : 'festa');
+      chime(prize.rainbow ? 'arcoiris' : 'festa');
+      missoes.stick('borboleta');
+      if (prize.rainbow) missoes.stick('arco-iris');
       burst('#ffe08a', 12);
       calmMeter();
       void scoreMeter?.offsetWidth;
@@ -784,11 +889,112 @@
   function calmMeter() { scoreMeter?.classList.remove('is-party'); }
   scoreMeter?.addEventListener('animationend', calmMeter);
 
+  // Um som por vez: quando várias coisas boas acontecem juntas, toca só a mais importante.
+  const RANK = { bump: 1, boa: 1, leaf: 1, bolha: 2, nham: 2, carinho: 2, marco: 2, figurinha: 2, missao: 3, poca: 3, boing: 3, ovo: 4, festa: 4, estrela: 5, arcoiris: 6, nasceu: 7 };
+  let chimeNow = null;
+  function chime(kind, step) {
+    if (!chimeNow || (RANK[kind] || 2) >= (RANK[chimeNow.kind] || 2)) chimeNow = { kind, step };
+  }
+
+  const prizes = () => ({ slots: missoes.slots, egg: missoes.egg });
+
+  // Leva as novidades das regras para o cartão, a turma, os efeitos e o som
+  function announce() {
+    for (const news of missoes.drain()) {
+      if (news.type === 'missao') {
+        painel.mission(news.mission, news.quiet, news.quiet ? null : () => chime('missao'));
+      } else if (news.type === 'progresso') {
+        painel.progress();
+      } else if (news.type === 'estrela') {
+        painel.star(prizes());
+        effects.add('estrela', time);
+        festa?.cheer(time);
+        chime('estrela');
+      } else if (news.type === 'ovo-na-trilha') {
+        surpresas.preloadBabies([news.baby]);
+        painel.egg(prizes());
+      } else if (news.type === 'ovo') {
+        crew.catchEgg(news.baby, time);
+        painel.egg(prizes(), 'ovo');
+        chime('ovo');
+      } else if (news.type === 'calor') {
+        crew.warm(time);
+        painel.egg(prizes(), news.ready ? 'pronto' : null);
+      } else if (news.type === 'nasceu') {
+        crew.hatch(news.baby, time);
+        painel.born(prizes());
+        effects.add('casca', time, { at: distance, lane: visualLane, dx: -63, color: surpresas.SHELL[news.baby] });
+        festa?.cheer(time);
+        chime('nasceu');
+        birth = { baby: news.baby, age: 0 };
+        if (news.first) openCallout(news.name + ' nasceu!', 'Agora passeia com você');
+        else openCallout(news.name + ' de novo!', 'Veio passear outra vez');
+      } else if (news.type === 'figurinha') {
+        painel.sticker(news.id, () => chime('figurinha'));
+      }
+    }
+  }
+
+  // O ovo pronto choca no intervalo entre duas pessoas, com tempo de apresentar o filhote sem atropelar ninguém
+  const BIRTH_TIME = 3.8;
+  function hatchWhenCalm() {
+    const egg = missoes.egg;
+    if (!egg?.comigo || egg.calor < egg.precisa || jumpTime > 0 || activeCallout || birth || sound.isSpeaking?.()) return;
+    const waiting = encounters.filter(enc => !enc.greeted).map(enc => enc.at - HORIZON_DIST * (1 - ENCOUNTER_GREET_Z) - distance);
+    if (Math.min(Infinity, ...waiting) > (BIRTH_TIME + .4) * pace()) missoes.hatch();
+  }
+
+  // Lugares, festas, bichos e placas que viram figurinha quando a criança passa por eles
+  const CATS_SEEN = {
+    Gatinhos: ['tom', 'montana', 'nebraska'], Lucas: ['tom'], Tom: ['tom'], Montana: ['montana'], Nebraska: ['nebraska'], Carona: ['tom', 'nebraska']
+  };
+  function lookAround() {
+    if (distance < nextLook) return;
+    if (Math.floor(distance / 100) > Math.floor((nextLook - 2) / 100) && distance >= 100) {
+      chime('marco');
+      burst('#ffe08a', 10);
+    }
+    nextLook = distance + 2;
+    missoes.travel(distance);
+    const world = window.SerenoWorld, here = world?.getState?.(distance);
+    if (!here) return;
+    if (here.lakeAmt > .7) missoes.stick('lago');
+    if (here.nightMix > .7) missoes.stick('noite');
+    if (here.natalMix > .6) missoes.stick('natal');
+    if (here.carnavalMix > .6) missoes.stick('carnaval');
+    for (const id of world.seenAt?.(distance) || []) missoes.stick(id);
+  }
+
   // Altura do desenho: pulo do jogador ou pulinho de alegria, o que estiver mais alto.
   // As colisões usam só o pulo de verdade.
   function liftNow() {
     const leap = leapNow();
     return minimal || !festa ? leap : Math.max(leap, festa.joy(time) * .6);
+  }
+  const liftUnits = () => liftNow() * (minimal ? 26 : 45) * (soaring && jumpTime > 0 ? BOUNCE_LIFT : 1);
+
+  // Poça e cogumelo valem enquanto o pé estiver em cima deles; o resto vale no instante em que se passa
+  const UNDERFOOT = { poca: [-.9, .9], cogumelo: [-1, .6] };
+
+  function takeTreat(o) {
+    const spot = { at: o.at, lane: o.lane, height: o.height || 0 };
+    if (o.kind === 'poca') {
+      effects.add('respingo', time, spot);
+      chime('poca');
+    } else if (o.kind === 'cogumelo') {
+      bounce();
+      chime('boing');
+    } else if (o.kind === 'bolha') {
+      effects.add('estouro', time, spot);
+      chime('bolha');
+    } else if (o.kind === 'fruta') {
+      effects.add('mordida', time, { ...spot, color: surpresas.FRUIT_COLOR[o.fruit] });
+      chime('nham');
+    } else if (o.kind === 'ovo') {
+      missoes.catchEgg();
+      return;
+    }
+    missoes.hit(o.kind, o.fruit);
   }
 
   function update(dt) {
@@ -802,8 +1008,10 @@
     visualLane = laneStart + (lane - laneStart) * smooth(laneElapsed);
     laneVel = dt > 0 && laneElapsed < 1 ? clamp((visualLane - prevVisual) / dt, -4, 4) : 0;
 
+    if (jumpTime > 0 && jumpTime <= dt) effects.add('poeira', time, { at: distance, lane: visualLane });
     jumpTime = Math.max(0, jumpTime - dt);
     bump = Math.max(0, bump - dt);
+    crew.update(dt, time, visualLane, liftUnits());
 
     const robo = isRoboMode();
     if (robo && window.SerenoRobo) {
@@ -815,6 +1023,7 @@
       }
     }
     while (nextRow < distance + 58) addRow();
+    while (gaps.length && (gaps[0].from + gaps[0].to) / 2 < distance + GROW_AT) addTreat(gaps.shift());
 
     spawnApproachingEncounters();
     for (const enc of encounters) {
@@ -838,6 +1047,10 @@
         byId('callout').hidden = true;
       }
     }
+    if (birth && (birth.age += dt) > BIRTH_TIME) {
+      birth = null;
+      byId('callout').hidden = !activeCallout;
+    }
 
     if (robo && window.SerenoRobo) {
       const res = window.SerenoRobo.updateMess(
@@ -850,6 +1063,7 @@
             sound.play('suction');
             burst('#b4fff4', 7);
             reward(cleanedCount);
+            missoes.hit('limpeza');
             hud();
           }
         }
@@ -860,30 +1074,64 @@
     }
 
     const flying = airborne();
+    let passed = null;
     for (const obj of objects) {
-      if (obj.done || obj.at > distance) continue;
+      if (obj.done) continue;
+      const past = distance - obj.at, onTop = UNDERFOOT[obj.kind];
+      if (past < (onTop ? onTop[0] : 0)) continue;
+      const here = obj.wide || Math.abs(obj.lane - visualLane) <= .51;
+      if (onTop) {
+        obj.done = past > onTop[1];
+        if (obj.done || !here || flying) continue;
+        obj.done = true;
+        obj.hitAt = time;
+        takeTreat(obj);
+        continue;
+      }
       obj.done = true;
-      if (Math.abs(obj.lane - visualLane) > .51) continue;
-      if (obj.kind === 'leaf') {
-        if (!robo && (!obj.high || flying)) {
+      if (isObstacle(obj)) {
+        // Fileira com dois obstáculos conta uma vez só, pelo que aconteceu com quem joga
+        const result = !here ? 'desviou' : flying ? 'pulou' : 'bateu';
+        if (!passed || here) passed = { result, trunk: Boolean(obj.wide) };
+        if (!here) continue;
+        if (flying) {
+          chime('boa');
+          burst('#fff2b8', 6);
+          missoes.hit('pulo');
+        } else {
+          bump = .6;
+          chime('bump');
+          burst('#ffe3a7', 5);
+        }
+      } else if (here && (!obj.high || flying)) {
+        if (obj.kind !== 'leaf') {
+          obj.collected = true;
+          takeTreat(obj);
+        } else if (!robo) {
           obj.collected = true;
           leaves++;
           const prize = reward(leaves);
-          if (!prize.party) sound.play('leaf', prize.step);
+          if (!prize.party) chime('leaf', prize.step);
           burst('#d9f58b', 8);
+          missoes.hit('folha');
+          if (obj.high) missoes.hit('alta');
           hud();
         }
-      } else if (!flying) {
-        bump = .6;
-        sound.play('bump');
-        burst('#ffe3a7', 5);
-      } else {
-        sound.play('boa');
-        burst('#fff2b8', 6);
       }
     }
+    if (passed) missoes.feel(passed.result, passed.trunk);
     showJumpHint(jumpTime === 0 && obstacleIn() < HINT_FROM);
     objects = objects.filter(o => o.at > distance - 13);
+
+    lookAround();
+    announce();   // o que o ovo tem a dizer sai antes de ele nascer
+    hatchWhenCalm();
+    const talking = Boolean(activeCallout || birth || sound.isSpeaking?.());
+    missoes.tick(dt, talking);
+    announce();
+    painel.tick(dt, talking);
+    if (chimeNow) sound.play(chimeNow.kind, chimeNow.step);
+    chimeNow = null;
 
     for (const s of sparks) { s.life -= dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 70 * dt; }
     sparks = sparks.filter(s => s.life > 0);
@@ -907,10 +1155,10 @@
   }
 
   const HIGH_LEAF = 62;
-  function leafAt(p, t, high = false) {
+  function leafAt(p, t, high = false, height = HIGH_LEAF) {
     const s = p.scale * .80;
     if (!high) shadow(p.x, p.y, s * .6);
-    const y = p.y - s * ((high ? HIGH_LEAF : 18) + (minimal ? 0 : (high ? 3 : 1.2) * Math.sin(t * 1.6)));
+    const y = p.y - s * ((high ? height : 18) + (minimal ? 0 : (high ? 3 : 1.2) * Math.sin(t * 1.6)));
     ctx.save();
     ctx.shadowColor = '#fef0a2';
     ctx.shadowBlur = 6 * s;
@@ -1016,10 +1264,10 @@
       const p = window.dinoTrackPoint(w, h, item.z, item.lane);
       if (item.kind === 'player') {
         const lift = liftNow();
-        shadow(p.x, p.y, p.scale * (1 - .22 * lift));
+        shadow(p.x, p.y, p.scale * (1 - (soaring && jumpTime > 0 ? .4 : .22) * lift));
         festa?.drawButterflies(ctx, p, heroHeight, time, minimal, 'back');
         ctx.save();
-        ctx.translate(p.x, p.y - p.scale * (minimal ? 26 : 45) * lift);
+        ctx.translate(p.x, p.y - p.scale * liftUnits());
         if (typeof art.playableRunner === 'function') {
           art.playableRunner(ctx, 0, 0, p.scale, minimal ? 0 : time, lift, player, {
             laneVel: minimal ? 0 : laneVel,
@@ -1033,6 +1281,8 @@
           (art.runner || art.dino)(ctx, 0, 0, p.scale, minimal ? 0 : time, lift);
         }
         ctx.restore();
+        const egg = missoes.egg;
+        crew.draw(ctx, (z, at) => window.dinoTrackPoint(w, h, z, at), time, minimal, egg ? egg.calor / egg.precisa : 0, w);
         festa?.drawButterflies(ctx, p, heroHeight, time, minimal, 'front');
       } else if (item.kind === 'family') {
         drawEncounter(item.enc, p, item.z);
@@ -1041,7 +1291,15 @@
           robotPoint: playerPt
         });
       } else if (item.kind === 'leaf') {
-        leafAt(p, time, item.high);
+        ctx.save();
+        if (item.born !== undefined) ctx.globalAlpha *= clamp((time - item.born) / .4, 0, 1);
+        leafAt(p, time, item.high, item.height);
+        ctx.restore();
+      } else if (item.kind === 'tronco') {
+        const left = window.dinoTrackPoint(w, h, item.z, -1.46), right = window.dinoTrackPoint(w, h, item.z, 1.46);
+        surpresas.drawTrunk(ctx, left.x, right.x, p.y, p.scale);
+      } else if (!isObstacle(item)) {
+        surpresas.drawTreat(ctx, item, p, time, minimal);
       } else {
         shadow(p.x, p.y, p.scale * .72);
         art.prop(ctx, p.x, p.y, p.scale * .87, item.kind, minimal ? 0 : time);
@@ -1049,6 +1307,10 @@
     }
 
     festa?.drawCares(ctx, w, h, distance, time, minimal, window.dinoTrackPoint, zOf);
+    effects.draw(ctx, time, minimal, {
+      distance, height: heroHeight + liftUnits(), hero: playerPt, depth: zOf,
+      point: (z, at) => window.dinoTrackPoint(w, h, z, at)
+    });
 
     ctx.save();
     for (const s of sparks) {
@@ -1073,7 +1335,9 @@
     cast.draw(ctx, l.x, l.y, .88 * l.scale, 'Família', minimal ? 0 : t, { mode: 'home' });
     cast.draw(ctx, r.x, r.y, .86 * r.scale, 'Gatinhos', minimal ? 0 : t, { mode: 'home' });
     const y = Math.min(h * .715, floorY);
-    const heroScale = clamp(Math.min(s * (player.category === 'robo' ? 1.55 : 1.72), (y - titleBottom) / 128), .4, 2.75);
+    // No celular em pé, quem tem filhote fica um pouco menor para os gatinhos continuarem aparecendo
+    const fit = missoes.baby && w < h && w < 560 ? .87 : 1;
+    const heroScale = clamp(Math.min(s * (player.category === 'robo' ? 1.55 : 1.72) * fit, (y - titleBottom) / 128), .4, 2.75);
     // Tocar no personagem da abertura arranca dois pulinhos
     const hello = (t - helloAt) / 1.1;
     const hop = !minimal && hello >= 0 && hello < 1 ? Math.abs(Math.sin(hello * Math.PI * 2)) * (1 - hello * .35) : 0;
@@ -1084,10 +1348,18 @@
     } else {
       art.dino(ctx, w * .5, heroY, heroScale, minimal ? 0 : t * .55, 0);
     }
+    // O filhote que passeia junto também espera na abertura
+    if (missoes.baby) {
+      const babyScale = heroScale * .43, x = w * .5 + heroScale * 51, up = minimal || !hop ? 0 : Math.abs(Math.sin(hello * Math.PI * 3)) * 16 * babyScale;
+      shadow(x, y + 6 * heroScale, babyScale);
+      surpresas.drawBabyPortrait(ctx, x, y + 6 * heroScale - up, babyScale, missoes.baby, minimal ? 0 : t);
+    }
   }
 
   let idle = 0;
   function frame(now) {
+    // Pedido no começo: se algo falhar num quadro, o próximo vem do mesmo jeito e o passeio não congela
+    requestAnimationFrame(frame);
     const dt = last ? clamp((now - last) / 1000, 0, .055) : 0; last = now;
     if (state === 'play') update(dt);
     else if (state === 'home' && !minimal) idle += dt;
@@ -1097,7 +1369,6 @@
     if (homeMode) splash(idle); else playScene();
     if (window.SerenoPicker?.active) window.SerenoPicker.paint(idle);
     else if (pickerDialog?.open) paintAllDinoCards(idle);
-    requestAnimationFrame(frame);
   }
 
   function preloadPriorityAssets() {
@@ -1109,6 +1380,7 @@
     } else if (player.category === 'robo') {
       try { window.SerenoRobo?.preload?.(); } catch (_) {}
     }
+    surpresas.preloadBabies([missoes.baby, missoes.egg?.filhote]);
     try { window.SerenoCatsProps?.preload?.('home'); } catch (_) {}
     try { window.SerenoPeople?.preload?.('home'); } catch (_) {}
 
@@ -1142,7 +1414,7 @@
     calloutRepaintQueued = true;
     requestAnimationFrame(() => {
       calloutRepaintQueued = false;
-      if (state === 'play' && visitor) paintCallout();
+      if (state === 'play') paintCallout();
       if (window.SerenoPicker?.active) window.SerenoPicker.paint(idle);
       else if (pickerDialog?.open) paintAllDinoCards(idle);
     });
@@ -1157,8 +1429,9 @@
     b.onclick = e => { if (e.detail === 0) acts[b.dataset.act](); b.blur(); };
   });
   // --- Toque na trilha ---
-  // Arrastar para o lado troca de faixa na hora, arrastar para cima pula, tocar numa folha vai até ela e
-  // tocar em alguém da margem faz carinho. Qualquer outro toque pula. Segurar o dedo vale como toque.
+  // Arrastar para o lado troca de faixa na hora, arrastar para cima pula, tocar numa folha ou surpresa vai até
+  // ela, tocar numa bolha estoura de longe e tocar em alguém da margem faz carinho. Qualquer outro toque pula.
+  // Segurar o dedo vale como toque.
   const SWIPE = 26, SWIPE_AGAIN = 70, HOLD_MS = 220;
   let contact = null;
 
@@ -1173,6 +1446,7 @@
       if (dx * dx + dy * dy <= 1) near = { enc, z, lane: laneAt };
     }
     if (near) {
+      missoes.hit('carinho');
       const { enc } = near;
       const pet = Boolean(enc.entry.pet);
       festa?.care({ at: enc.at, lane: near.lane, height: (pet ? 84 : 104) * 1.33, scale: 1.2, kind: pet ? 'paw' : 'heart' }, time);
@@ -1182,7 +1456,7 @@
         enc.greetTime = 0;
         triggerEncounterGreeting(enc);
       } else {
-        sound.play('carinho');
+        chime('carinho');
       }
       return true;
     }
@@ -1191,19 +1465,38 @@
     if (!friend) return false;
     world.poke(friend.id, time);
     festa?.care({ at: friend.at, lane: friend.lane, height: friend.height, scale: 1.1, kind: 'heart' }, time);
-    sound.play({ friend: 'amigo', shadeCritter: 'coelhinho' }[friend.kind] || friend.kind);
+    chime({ friend: 'amigo', shadeCritter: 'coelhinho' }[friend.kind] || friend.kind);
+    missoes.hit('carinho');
+    missoes.stick(world.stickerOf?.(friend.kind));
     return true;
   }
 
-  function touchedLane(x, y) {
+  function popBubble(x, y) {
+    let near = null;
+    for (const o of objects) {
+      const z = zOf(distance, o.at);
+      if (o.done || o.kind !== 'bolha' || z < .3 || z > 1.02 || (near && o.at > near.at)) continue;
+      const p = window.dinoTrackPoint(w, h, z, o.lane);
+      if (Math.hypot(x - p.x, y - (p.y - o.height * p.scale)) < Math.max(32, 34 * p.scale)) near = o;
+    }
+    if (!near) return false;
+    near.done = near.collected = true;
+    takeTreat(near);
+    return true;
+  }
+
+  // O que dá para buscar com um toque, e a altura do meio do desenho
+  const REACHABLE = { leaf: 27, mess: 27, fruta: 36, ovo: 38, cogumelo: 36, poca: 2 };
+  function touchedThing(x, y) {
     let best = null, bestGap = Infinity;
     for (const o of [...objects, ...messList]) {
-      if (o.done || (o.kind !== 'leaf' && o.kind !== 'mess')) continue;
+      if (o.done || !(o.kind in REACHABLE)) continue;
       const z = zOf(distance, o.at);
       if (z < .3 || z > .99) continue;
       const p = window.dinoTrackPoint(w, h, z, o.lane);
-      const gap = Math.hypot(x - p.x, y - (p.y - (o.high ? HIGH_LEAF + 22 : 34) * p.scale * .8));
-      if (gap < Math.max(36, 40 * p.scale) && gap < bestGap) { best = o.lane; bestGap = gap; }
+      const height = o.high ? ((o.height || HIGH_LEAF) + 22) * .8 : REACHABLE[o.kind];
+      const gap = Math.hypot(x - p.x, y - (p.y - height * p.scale));
+      if (gap < Math.max(36, 40 * p.scale) && gap < bestGap) { best = o; bestGap = gap; }
     }
     return best;
   }
@@ -1213,10 +1506,11 @@
     const box = canvas.getBoundingClientRect();
     const x = clientX - box.left, y = clientY - box.top;
     // Com uma pedra logo à frente, o carinho também pula, para o toque nunca atrapalhar a corrida
-    if (touchSomeone(x, y)) { if (jumpHint) jump(); return; }
-    const target = touchedLane(x, y);
-    if (target !== null && target !== lane) goToLane(target);
-    else jump();
+    if (popBubble(x, y) || touchSomeone(x, y)) { if (jumpHint) jump(); return; }
+    const target = touchedThing(x, y);
+    if (target && target.lane !== lane) goToLane(target.lane);
+    // Quem toca na poça ou no cogumelo da própria faixa quer pisar neles, e não pular por cima
+    else if (!target || !(target.kind in UNDERFOOT) || jumpHint) jump();
   }
 
   function sayHello(clientX, clientY) {
@@ -1235,6 +1529,7 @@
 
   canvas.onpointerdown = e => {
     if (state !== 'play' && state !== 'home') return;
+    if (!fingers) { fingers = true; missoes.setMode({ touch: true }); }
     if (contact && !contact.done) tapOnTrail(contact.startX, contact.startY);
     dropContact();
     const touch = { id: e.pointerId, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, moved: 0, done: false, swiped: false };
@@ -1280,8 +1575,13 @@
     menu,
     album: () => {
       if (pickerActive()) { closeDinoPicker(false); return; }
+      if (window.SerenoCaderno?.active) { window.SerenoCaderno.close(); return; }
       const album = window.SerenoAlbum;
       if (album?.active) album.close(); else album?.open();
+    },
+    caderno: () => {
+      if (window.SerenoCaderno?.active) window.SerenoCaderno.close();
+      else window.SerenoCaderno?.open();
     },
     connected: b => { pad = b; updateHints(); },
     disconnect: pause
@@ -1301,6 +1601,13 @@
       canOpen: () => state === 'home' || state === 'paused'
     });
   }
+
+  window.SerenoCaderno?.configure({
+    missoes,
+    canOpen: () => state === 'home' || state === 'paused',
+    onChoose: id => crew.choose(id)
+  });
+  window.SerenoDesafios = missoes;
 
   window.SerenoDinoPicker = {
     open: openCharacterPicker,
@@ -1337,6 +1644,7 @@
   }
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); last = 0; } });
+  window.addEventListener('pagehide', () => missoes.store());
   window.addEventListener('blur', pause);
   window.addEventListener('resize', resize);
   document.fonts?.ready?.then?.(measureLaunch);

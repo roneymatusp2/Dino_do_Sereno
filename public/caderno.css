@@ -1,0 +1,145 @@
+/* --- Cartão da missão, no alto da tela durante o passeio ---
+   Fica sempre abaixo da apresentação de quem aparece na trilha (#callout), mesmo quando o nome ocupa duas linhas. */
+#missao{position:absolute;left:0;top:150px;display:flex;align-items:center;gap:8px;padding:5px 10px 5px 6px;max-width:min(270px,72vw);color:#234e41;background:#fff5d8f5;border:2px solid #365e49;border-radius:20px;box-shadow:0 3px 0 #123e3566;pointer-events:auto;text-align:left;transform-origin:12% 50%}
+body[data-state="home"] #missao{display:none}
+.missao-figura{--lado:44px;width:calc(var(--lado)*var(--figuras,1));height:var(--lado);flex:none}
+.missao-premio{width:38px;height:38px;flex:none;margin-left:1px}
+.missao-meio{display:grid;gap:4px;min-width:0}
+.missao-texto{font-size:16px;font-weight:900;line-height:1.1}
+.missao-pontos{display:grid;grid-template-columns:repeat(5,auto);justify-content:start;gap:4px 5px}
+.missao-pontos i{width:13px;height:13px;border-radius:50%;background:#e2dcb6;box-shadow:inset 0 0 0 2px #b3a873}
+.missao-pontos i.cheio{background:#ffce45;box-shadow:inset 0 0 0 2px #a9701d,inset 0 3px 0 1px #fff0a8}
+#missao[data-modo="missao"] .missao-texto{display:none}
+#missao:not([data-modo="missao"]) .missao-figura{--lado:58px}
+#missao[data-modo="figurinha"] .missao-figura{--lado:calc(58px - (var(--figuras,1) - 1)*10px)}
+#missao[data-modo="estrela"]{background:#fff0b4}
+#missao[data-modo="ovo"],#missao[data-modo="pronto"]{background:#ffe9d2}
+#missao.chega{animation:cartao-chega .5s ease-out}
+#missao.conta{animation:cartao-conta .36s ease-out}
+@keyframes cartao-chega{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.08);opacity:1}100%{transform:none}}
+@keyframes cartao-conta{0%,100%{transform:none}40%{transform:scale(1.1)}}
+@media(max-width:340px){#missao{top:156px;max-width:78vw}#missao[data-modo="nova"] .missao-premio{display:none}}
+/* Celular deitado: embaixo da contagem de folhas */
+@media(max-height:480px){
+  #missao{top:60px;padding:4px 9px 4px 5px}
+  .missao-figura{--lado:38px}
+  .missao-premio{width:33px;height:33px}
+  #missao:not([data-modo="missao"]) .missao-figura{--lado:46px}
+  .missao-texto{font-size:15px}
+  .missao-pontos i{width:12px;height:12px}
+}
+/* Celular deitado estreito: a apresentação vai para o meio do espaço entre a contagem e os botões */
+@media(orientation:landscape) and (max-height:480px) and (max-width:739px){#callout{left:calc(50% + 40px)}}
+@media(orientation:landscape) and (max-height:480px) and (max-width:600px){#callout{left:calc(50% + 30px);max-width:254px}}
+/* Tablet */
+@media(min-width:700px) and (min-height:560px){
+  #missao{top:238px;max-width:400px;gap:13px;padding:7px 18px 7px 12px;border-width:3px;border-radius:28px}
+  .missao-figura{--lado:58px}
+  .missao-premio{width:54px;height:54px}
+  #missao:not([data-modo="missao"]) .missao-figura{--lado:66px}
+  #missao[data-modo="figurinha"] .missao-figura{--lado:calc(66px - (var(--figuras,1) - 1)*11px)}
+  .missao-texto{font-size:21px}
+  .missao-pontos{gap:5px 7px}
+  .missao-pontos i{width:18px;height:18px}
+}
+/* Com largura de sobra, o cartão sobe para a primeira linha, entre a contagem e os botões.
+   A margem negativa evita que a linha cresça e empurre os vizinhos quando o cartão aumenta. */
+@media(min-width:800px) and (min-height:560px){
+  body:not([data-state="home"]) .hud{display:grid;grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr);column-gap:12px}
+  .hud #score{grid-column:1;grid-row:1;justify-self:start}
+  .hud .tools{grid-column:3;grid-row:1;justify-self:end}
+  #missao{position:relative;top:auto;grid-column:2;grid-row:1;margin:-60px 0;transform-origin:50% 50%}
+}
+@media(min-width:800px) and (max-width:899px) and (min-height:560px){
+  #missao{gap:9px;padding:6px 13px 6px 8px}
+  .missao-figura{--lado:50px}
+  .missao-premio{width:47px;height:47px}
+  #missao:not([data-modo="missao"]) .missao-figura{--lado:58px}
+  #missao[data-modo="figurinha"] .missao-figura{--lado:calc(58px - (var(--figuras,1) - 1)*12px)}
+  #missao[data-modo="nova"] .missao-premio{display:none}
+  .missao-texto{font-size:18px}
+  .missao-pontos{gap:5px}
+  .missao-pontos i{width:16px;height:16px}
+}
+
+/* --- Caderno de figurinhas --- */
+.album-overlay{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.caderno-home{margin-left:8px;position:relative}
+body:not([data-state="home"]) .caderno-home{display:none}
+.caderno-novas{display:grid;place-items:center;min-width:1.55em;height:1.55em;padding:0 .35em;margin-left:-.1rem;border-radius:1em;background:#e9566b;color:#fff;font-size:.82em;font-weight:900;line-height:1}
+#pause-books{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.caderno-card{width:min(100%,33rem);display:flex;flex-direction:column;gap:.6rem}
+.caderno-card .album-heading{margin:0}
+.caderno-placar{margin:0 0 0 auto;font-size:.95rem;font-weight:850;color:#6b5a24;background:#ffe9a6;border:1.5px solid #cfae57;border-radius:999px;padding:.28em .8em;white-space:nowrap}
+.caderno-abas{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.caderno-aba{position:relative;display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:5px;padding:4px 7px;min-height:48px;border-radius:15px;background:#f3e3b6;border:2px solid #b7a873;color:#2f5444;font-weight:850;font-size:.86rem;line-height:1.1;text-align:left}
+.caderno-aba canvas{grid-row:1/3;width:36px;height:36px}
+.caderno-aba small{font-size:.74rem;font-weight:750;color:#5f6f52}
+.caderno-aba.is-active{background:#ffdc76;border-color:#29513f;box-shadow:0 2px 0 #29513f}
+.caderno-aba.tem-nova::after{content:"";position:absolute;top:-4px;right:-3px;width:14px;height:14px;border-radius:50%;background:#e9566b;border:2px solid #fff1ce}
+.caderno-grade{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.figurinha{position:relative;display:grid;justify-items:center;gap:1px;min-width:0;padding:5px 2px 6px;border-radius:16px;background:#fffbeb;border:2px solid #d5cda5;font-size:.8rem;font-weight:850;line-height:1.05;color:#2c5243;-webkit-touch-callout:none}
+.figurinha canvas{width:min(100%,84px);height:auto;aspect-ratio:1;pointer-events:none}
+.figurinha span{max-width:100%;overflow-wrap:anywhere;hyphens:auto}
+.figurinha.falta{background:#f1e8c8;border-style:dashed;color:#958a61}
+.figurinha.is-companheiro{background:#ffe795;border-color:#29513f;box-shadow:0 0 0 2px #29513f}
+.figurinha-nova{position:absolute;top:-5px;right:-4px;padding:.18em .5em;border-radius:1em;background:#e9566b;color:#fff;font-size:.66rem;font-weight:900;rotate:7deg}
+.figurinha:focus{outline:3px solid #246867;outline-offset:1px}
+.figurinha.is-pulando canvas{animation:figurinha-pula .62s ease-out}
+.figurinha.is-quieta canvas{animation:figurinha-balanca .5s ease-in-out}
+.figurinha.is-pulando,.figurinha.is-quieta{animation:figurinha-fim .64s}
+@keyframes figurinha-pula{0%,100%{transform:none}28%{transform:translateY(-12px) scale(1.1) rotate(-5deg)}58%{transform:translateY(0) scale(.97) rotate(3deg)}78%{transform:translateY(-4px) scale(1.03)}}
+@keyframes figurinha-balanca{0%,100%{transform:none}25%{transform:rotate(-8deg)}70%{transform:rotate(7deg)}}
+@keyframes figurinha-fim{to{opacity:1}}
+.caderno-legenda{margin:0;min-height:1.35em;text-align:center;font-size:1rem;font-weight:800;color:#3b604e}
+@media(max-width:400px){
+  .album-home{padding:0 .72rem;gap:.35rem}
+  .caderno-home{margin-left:6px}
+  .caderno-aba{padding:4px 5px;font-size:.78rem}
+  .caderno-aba canvas{width:28px;height:28px}
+}
+@media(max-width:360px){
+  .album-home{font-size:.88rem;padding:0 .7rem}
+  .album-home svg{display:none}
+  .caderno-placar{display:none}
+  .caderno-aba{grid-template-columns:1fr;justify-items:center;text-align:center}
+  .caderno-aba canvas{display:none}
+}
+/* Deitado: abas em coluna à esquerda e as doze figurinhas em duas fileiras */
+@media(orientation:landscape) and (max-height:559px){
+  .caderno-card{width:min(100%,56rem);display:grid;grid-template-columns:8.6rem 1fr;grid-template-rows:auto 1fr auto;gap:.35rem .8rem;padding:9px 12px}
+  .caderno-card .album-heading{grid-column:1/-1;grid-row:auto}
+  .caderno-card .album-heading h2{font-size:1.15rem}
+  .caderno-abas{grid-template-columns:1fr;align-content:start}
+  .caderno-grade{grid-template-columns:repeat(6,1fr);gap:6px}
+  .caderno-legenda{grid-column:1/-1;font-size:.92rem}
+  .figurinha canvas{width:min(100%,15.5vh)}
+  .figurinha{padding:3px 2px 4px;font-size:.74rem}
+  .album-close{width:40px;height:40px}
+}
+@media(min-width:700px) and (min-height:560px){
+  .caderno-home{margin-left:14px}
+  .caderno-card{width:min(100%,47rem);gap:1rem;padding:24px}
+  .caderno-placar{font-size:1.25rem}
+  .caderno-abas{gap:10px}
+  .caderno-aba{min-height:74px;font-size:1.2rem;padding:7px 12px;column-gap:10px;border-radius:22px;border-width:3px}
+  .caderno-aba canvas{width:58px;height:58px}
+  .caderno-aba small{font-size:1rem}
+  .caderno-grade{gap:12px}
+  .figurinha{font-size:1.1rem;padding:9px 4px 10px;border-radius:22px;border-width:3px}
+  .figurinha canvas{width:min(100%,14vh,132px)}
+  .figurinha-nova{font-size:.9rem}
+  .caderno-legenda{font-size:1.3rem}
+}
+@media(orientation:landscape) and (min-width:900px) and (min-height:560px){
+  .caderno-card{width:min(100%,66rem);display:flex}
+  .caderno-grade{grid-template-columns:repeat(6,1fr)}
+  .figurinha canvas{width:min(100%,19vh,150px)}
+}
+body[data-motion="minimo"] #missao,body[data-motion="minimo"] .figurinha,body[data-motion="minimo"] .figurinha canvas{animation:none!important}
+
+/* Selo no álbum: quem já apareceu na trilha */
+.album-visto{position:absolute;top:14px;left:14px;display:flex;align-items:center;gap:.35em;padding:.3em .75em .3em .5em;border-radius:999px;background:#fff5d8;border:2px solid #b98a2d;color:#7a561a;font-size:.82rem;font-weight:900;rotate:-4deg;pointer-events:none}
+.album-visto::before{content:"★";color:#f0a72e;font-size:1.25em;line-height:.8}
+@media(orientation:landscape){.album-visto{grid-column:1;grid-row:1;position:relative;top:10px;left:10px;justify-self:start;align-self:start;z-index:1}}
+@media(min-width:700px) and (min-height:560px){.album-visto{font-size:1.15rem}}

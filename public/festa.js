@@ -93,6 +93,9 @@
       return p >= 0 && p < 1 ? Math.abs(Math.sin(p * TAU)) * (1 - p * .35) : 0;
     }
 
+    // Os mesmos pulinhos fora das dezenas: estrela de missão e filhote que nasce
+    function cheer(time) { joyAt = time; }
+
     // Presença (0 a 1) do arco-íris no céu
     function rainbow(time) {
       const since = time - rainbowAt;
@@ -154,7 +157,7 @@
     }
 
     return {
-      reset, collect, joy, rainbow, care, drawButterflies, drawCares,
+      reset, collect, joy, cheer, rainbow, care, drawButterflies, drawCares,
       get butterflies() { return butterflies.length; }
     };
   }

@@ -31,7 +31,27 @@
     amigo:    [[0, 196, .17, .15, 1.42, 'triangle'], [.20, 261.63, .26, .15, 1.30, 'triangle']],
     capivara: [[0, 698.46, .10, .10, 1.16], [.13, 830.61, .15, .10, 1.10]],
     passaro:  [[0, 1864.66, .08, .055], [.13, 1760, .07, .05], [.23, 2489.02, .20, .06, .84]],
-    coelhinho: [[0, 987.77, .07, .09, 1.10], [.10, 1174.66, .10, .09, 1.10]]
+    coelhinho: [[0, 987.77, .07, .09, 1.10], [.10, 1174.66, .10, .09, 1.10]],
+
+    // Desafios: missões, ovos, filhotes e o que aparece na pista
+    missao:    [[0, 523.25, .12, .11], [.10, 659.26, .12, .11], [.20, 783.99, .20, .11]],
+    estrela:   [[0, 659.26, .12, .13], [.09, 783.99, .12, .13], [.18, 987.77, .12, .12], [.28, 1318.51, .42, .11],
+                [.28, 783.99, .42, .08], [.40, 1975.53, .30, .045]],
+    bolha:     [[0, 523.25, .07, .13, 1.9], [.05, 1318.51, .08, .06, 1.3]],
+    boing:     [[0, 220, .16, .15, 2.1, 'triangle'], [.13, 392, .20, .11, 1.45], [.30, 587.33, .18, .07, 1.2]],
+    nham:      [[0, 440, .07, .13, .72, 'triangle'], [.10, 415.30, .07, .12, .72, 'triangle'], [.21, 783.99, .14, .09]],
+    ovo:       [[0, 587.33, .09, .11, 1.12], [.11, 739.99, .09, .11, 1.12], [.23, 880, .22, .11]],
+    nasceu:    [[0, 1174.66, .05, .07], [.09, 1396.91, .05, .07], [.20, 523.25, .14, .13], [.31, 659.26, .14, .13], [.42, 783.99, .14, .12],
+                [.54, 1046.50, .55, .11], [.54, 659.26, .55, .08], [.54, 783.99, .55, .08], [.72, 1567.98, .40, .05]],
+    marco:     [[0, 783.99, .10, .10], [.09, 1046.50, .24, .10]],
+    figurinha: [[0, 987.77, .08, .09], [.07, 1318.51, .18, .08]],
+    filhote:   [[0, 587.33, .10, .12, 1.35], [.13, 783.99, .14, .11, 1.25]],
+    // Bichos da margem
+    jabuti:    [[0, 174.61, .16, .15, 1.12, 'triangle'], [.22, 196, .22, .14, .90, 'triangle']],
+    tucano:    [[0, 415.30, .10, .13, .80, 'triangle'], [.15, 415.30, .10, .13, .80, 'triangle'], [.30, 392, .15, .12, .78, 'triangle']],
+    corujinha: [[0, 349.23, .20, .13, .94], [.28, 329.63, .11, .11, .97], [.42, 349.23, .30, .13, .90]],
+    patinhos:  [[0, 466.16, .09, .11, .76, 'triangle'], [.15, 622.25, .07, .08, .80, 'triangle'], [.26, 659.26, .08, .08, .80, 'triangle']],
+    sapinho:   [[0, 164.81, .10, .16, 1.55, 'triangle'], [.17, 185, .13, .15, 1.60, 'triangle']]
   };
 
   const GUITAR_ASSET = 'assets/audio/violao-do-mario.mp3';
@@ -426,50 +446,62 @@
     } catch (_) { /* Audio must never interrupt play. */ }
   }
 
-  function playSuction() {
+  // Ruído macio de base para o sopro do aspirador e para a água da poça
+  function softNoise() {
+    if (noiseBuffer) return noiseBuffer;
+    const len = Math.floor(context.sampleRate * 0.34);
+    noiseBuffer = context.createBuffer(1, len, context.sampleRate);
+    const data = noiseBuffer.getChannelData(0);
+    let b0 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.85 * b0 + 0.15 * white;
+      data[i] = b0 * 2.2;
+    }
+    return noiseBuffer;
+  }
+
+  // Sopro filtrado curto: [início, duração, volume, ataque, frequência inicial, frequência final, Q]
+  function whoosh(now, [offset, duration, volume, attack, from, to, q]) {
+    const start = now + offset, noise = context.createBufferSource();
+    noise.buffer = softNoise();
+    const band = context.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.setValueAtTime(q, start);
+    band.frequency.setValueAtTime(from, start);
+    band.frequency.exponentialRampToValueAtTime(to, start + duration * 0.83);
+    const env = context.createGain();
+    env.gain.setValueAtTime(0.0001, start);
+    env.gain.linearRampToValueAtTime(volume, start + attack);
+    env.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    noise.connect(band);
+    band.connect(env);
+    env.connect(output);
+    sounding.add(noise);
+    noise.onended = () => {
+      sounding.delete(noise);
+      try { noise.disconnect(); band.disconnect(); env.disconnect(); } catch (_) {}
+    };
+    noise.start(start);
+    noise.stop(start + duration + 0.01);
+  }
+
+  // Aspirador: sopro de 170 ms e um brilho no fim. Poça: a água sobe, cai em gotas e termina num pingo.
+  const AIR = {
+    suction: { noise: [[0, .18, .24, .035, 420, 1180, 2.2]], notes: [[.09, 698.46, .08, .10, 1.12], [.15, 880, .11, .09]] },
+    poca: { noise: [[0, .30, .30, .012, 1500, 480, .8], [.13, .20, .14, .02, 2100, 900, 1.2]],
+      notes: [[.02, 261.63, .14, .11, 1.7], [.20, 783.99, .07, .06, 1.5], [.30, 1046.50, .08, .05, 1.4]] }
+  };
+  function playAir(kind) {
     if (muted) return;
     if (!context || context.state === 'closed') unlock();
     if (!context || !output) return;
     if (context.state !== 'running' && !resumeRequest) return;
     try {
       const now = context.currentTime + 0.005;
-      // Short soft filtered airflow swoosh (~170 ms) + tiny clean sparkle pop.
-      if (!noiseBuffer) {
-        const len = Math.floor(context.sampleRate * 0.22);
-        noiseBuffer = context.createBuffer(1, len, context.sampleRate);
-        const data = noiseBuffer.getChannelData(0);
-        let b0 = 0;
-        for (let i = 0; i < len; i++) {
-          const white = Math.random() * 2 - 1;
-          b0 = 0.85 * b0 + 0.15 * white;
-          data[i] = b0 * 2.2;
-        }
-      }
-      const noise = context.createBufferSource();
-      noise.buffer = noiseBuffer;
-      const bp = context.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.Q.setValueAtTime(2.2, now);
-      bp.frequency.setValueAtTime(420, now);
-      bp.frequency.exponentialRampToValueAtTime(1180, now + 0.15);
-      const env = context.createGain();
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(0.24, now + 0.035);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-      noise.connect(bp);
-      bp.connect(env);
-      env.connect(output);
-      sounding.add(noise);
-      noise.onended = () => {
-        sounding.delete(noise);
-        try { noise.disconnect(); bp.disconnect(); env.disconnect(); } catch (_) {}
-      };
-      noise.start(now);
-      noise.stop(now + 0.19);
-      // Tiny clean chime after the swoosh so cleaning feels rewarding yet gentle.
-      tone(now + 0.09, 698.46, 0.08, 'sine', 0.10, 0.01, 1.12);
-      tone(now + 0.15, 880.00, 0.11, 'sine', 0.09, 0.01, 0);
-    } catch (_) {}
+      for (const puff of AIR[kind].noise) whoosh(now, puff);
+      for (const [offset, hz, duration, volume, glide = 0] of AIR[kind].notes) tone(now + offset, hz, duration, 'sine', volume, 0.01, glide);
+    } catch (_) { /* Audio must never interrupt play. */ }
   }
 
   function play(kind, step) {
@@ -493,8 +525,8 @@
       playNikaGuitar();
       return;
     }
-    if (kind === 'suction') {
-      playSuction();
+    if (Object.prototype.hasOwnProperty.call(AIR, kind)) {
+      playAir(kind);
       return;
     }
     playSynthCue(kind);
